@@ -8,6 +8,14 @@ data class ChangelogEntry(val version: String, val date: String, val notes: List
 
 val CHANGELOG = listOf(
     ChangelogEntry(
+        "1.3.0", "2026-12-09",
+        listOf(
+            "Novo botão Galeria (fotos e vídeos) ao enviar: abre o seletor de fotos do Android, com álbuns e câmera, sem precisar procurar na raiz do armazenamento.",
+            "Escolha a pasta de recebidos em Configurações ou em Alterar no próprio pedido. Sem escolha, continua em Download/Zeus.",
+            "PC: Alterar a pasta de recebidos direto no pedido de recebimento.",
+        ),
+    ),
+    ChangelogEntry(
         "1.2.0", "2026-12-09",
         listOf(
             "Pausar e continuar transferências, dos dois lados (botões ⏸ e ▶ no cartão da transferência).",

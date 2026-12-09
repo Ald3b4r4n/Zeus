@@ -47,7 +47,7 @@ class ZeusApplication : Application() {
         settings = AndroidSettings(this)
         node = ZeusNode(
             identity = DeviceIdentity(settings.deviceId, settings.deviceName, Platforms.ANDROID),
-            sinks = MediaStoreSinkProvider(this),
+            sinks = RoutingSinkProvider(this),
             settings = settings,
             stateDir = resumeDir.toPath(),
             sourceResolver = AndroidSourceResolver(this),
@@ -147,6 +147,11 @@ class AndroidSettings(context: Context) : NodeSettings {
     var manualPeers: Set<String>
         get() = prefs.getStringSet("manualPeers", emptySet()).orEmpty()
         set(v) = edit { putStringSet("manualPeers", v) }
+
+    /** Pasta de recebidos escolhida (uri da árvore do SAF); null = Download/Zeus. */
+    var downloadTree: String?
+        get() = prefs.getString("downloadTree", null)?.takeIf { it.isNotBlank() }
+        set(v) = edit { if (v == null) remove("downloadTree") else putString("downloadTree", v) }
 
     override fun isTrusted(deviceId: String): Boolean = trusted.containsKey(deviceId)
     fun trust(id: String, name: String) { trusted = trusted + (id to name) }

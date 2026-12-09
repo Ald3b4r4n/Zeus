@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -65,6 +66,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -76,6 +78,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import zeus.android.DownloadFolder
 import zeus.android.MainActivity
 import zeus.android.PreparedSend
 import zeus.android.SendPreparer
@@ -147,6 +150,16 @@ internal object ZIcons {
             moveTo(3f, 5f); lineTo(10f, 5f); lineTo(12f, 7f); lineTo(21f, 7f); lineTo(21f, 19f); lineTo(3f, 19f); close()
         }
     }.build()
+    val Gallery: ImageVector = ImageVector.Builder("gallery", 24.dp, 24.dp, 24f, 24f).apply {
+        path(fill = androidx.compose.ui.graphics.SolidColor(Color.White), pathFillType = androidx.compose.ui.graphics.PathFillType.EvenOdd) {
+            moveTo(3f, 4f); lineTo(21f, 4f); lineTo(21f, 20f); lineTo(3f, 20f); close()
+            moveTo(5f, 6f); lineTo(5f, 18f); lineTo(19f, 18f); lineTo(19f, 6f); close()
+        }
+        path(fill = androidx.compose.ui.graphics.SolidColor(Color.White)) {
+            moveTo(6f, 17f); lineTo(10f, 11f); lineTo(13f, 15f); lineTo(15f, 12.5f); lineTo(18f, 17f); close()
+            moveTo(15f, 7.5f); lineTo(17.5f, 7.5f); lineTo(17.5f, 10f); lineTo(15f, 10f); close()
+        }
+    }.build()
     val File: ImageVector = ImageVector.Builder("file", 24.dp, 24.dp, 24f, 24f).apply {
         path(fill = androidx.compose.ui.graphics.SolidColor(Color.White)) {
             moveTo(6f, 2f); lineTo(14f, 2f); lineTo(20f, 8f); lineTo(20f, 22f); lineTo(6f, 22f); close()
@@ -205,6 +218,17 @@ fun ZeusScreen(activity: MainActivity) {
         val peer = target
         if (peer != null && uris.isNotEmpty()) send(peer) { SendPreparer.fromUris(activity, uris) }
         target = null
+    }
+    // Seletor de fotos do sistema: mostra a galeria (álbuns, câmera) em vez da raiz do armazenamento.
+    val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+        val peer = target
+        if (peer != null && uris.isNotEmpty()) send(peer) { SendPreparer.fromUris(activity, uris) }
+        target = null
+    }
+    // Pasta onde salvar os recebidos (vale para os próximos arquivos, inclusive o pedido aberto).
+    val pickDownloadDir = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) runCatching { DownloadFolder.choose(activity, uri) }
+            .onFailure { toast("Não foi possível usar essa pasta: ${it.message}") }
     }
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         val peer = target
@@ -312,22 +336,32 @@ fun ZeusScreen(activity: MainActivity) {
             AlertDialog(
                 onDismissRequest = { target = null },
                 title = { Text("Enviar para ${peer.name}") },
-                text = { Text("Sem limite de tamanho. Pastas mantêm as subpastas.", color = Muted) },
-                confirmButton = {
-                    Button(onClick = { pickFiles.launch(arrayOf("*/*")) }) {
-                        Icon(ZIcons.File, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Arquivos")
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Sem limite de tamanho. Pastas mantêm as subpastas.", color = Muted)
+                        Spacer(Modifier.height(2.dp))
+                        Button(
+                            onClick = { pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(ZIcons.Gallery, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Galeria (fotos e vídeos)")
+                        }
+                        OutlinedButton(onClick = { pickFiles.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(ZIcons.File, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Arquivos")
+                        }
+                        OutlinedButton(onClick = { pickFolder.launch(null) }, modifier = Modifier.fillMaxWidth()) {
+                            Icon(ZIcons.Folder, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Pasta")
+                        }
                     }
                 },
-                dismissButton = {
-                    OutlinedButton(onClick = { pickFolder.launch(null) }) {
-                        Icon(ZIcons.Folder, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Pasta")
-                    }
+                confirmButton = {
+                    TextButton(onClick = { target = null }) { Text("Cancelar", color = Muted) }
                 },
             )
         }
 
         offers.firstOrNull()?.let { offer ->
-            OfferDialog(offer) { accept, trust ->
+            OfferDialog(offer, onChangeFolder = { pickDownloadDir.launch(DownloadFolder.current(activity)) }) { accept, trust ->
                 if (accept && trust) settings.trust(offer.senderId, offer.senderName)
                 node.respond(offer.id, accept)
             }
@@ -336,6 +370,7 @@ fun ZeusScreen(activity: MainActivity) {
         if (showSettings) {
             SettingsDialog(
                 activity = activity,
+                onChangeFolder = { pickDownloadDir.launch(DownloadFolder.current(activity)) },
                 onClose = { showSettings = false },
             )
         }
@@ -480,8 +515,11 @@ private fun TransferCard(t: TransferSnapshot, onCancel: () -> Unit, onPause: () 
 }
 
 @Composable
-private fun OfferDialog(offer: IncomingOffer, onAnswer: (Boolean, Boolean) -> Unit) {
+private fun OfferDialog(offer: IncomingOffer, onChangeFolder: () -> Unit, onAnswer: (Boolean, Boolean) -> Unit) {
     var trust by remember(offer.id) { mutableStateOf(false) }
+    val context = LocalContext.current
+    val version by context.zeus.settings.version.collectAsState()
+    val dest = remember(version) { DownloadFolder.label(context) }
     AlertDialog(
         onDismissRequest = {},
         icon = { Icon(ZIcons.Down, null, tint = Gold) },
@@ -494,7 +532,10 @@ private fun OfferDialog(offer: IncomingOffer, onAnswer: (Boolean, Boolean) -> Un
                 offer.files.take(5).forEach { Text("• ${it.path}", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 if (offer.files.size > 5) Text("… e mais ${offer.files.size - 5}", fontSize = 12.sp, color = Muted)
                 Spacer(Modifier.height(6.dp))
-                Text("Salvar em Download/Zeus", fontSize = 12.sp, color = Muted)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Salvar em $dest", fontSize = 12.sp, color = Muted, modifier = Modifier.weight(1f, fill = false))
+                    TextButton(onClick = onChangeFolder) { Text("Alterar", fontSize = 12.sp) }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { trust = !trust }) {
                     Checkbox(checked = trust, onCheckedChange = { trust = it })
                     Text("Sempre aceitar deste aparelho", fontSize = 13.sp)
@@ -507,7 +548,7 @@ private fun OfferDialog(offer: IncomingOffer, onAnswer: (Boolean, Boolean) -> Un
 }
 
 @Composable
-private fun SettingsDialog(activity: MainActivity, onClose: () -> Unit) {
+private fun SettingsDialog(activity: MainActivity, onChangeFolder: () -> Unit, onClose: () -> Unit) {
     val app = activity.zeus
     val settings = app.settings
     val version by settings.version.collectAsState()
@@ -521,7 +562,14 @@ private fun SettingsDialog(activity: MainActivity, onClose: () -> Unit) {
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nome na rede") }, singleLine = true)
                 Text("Conexões paralelas por envio: ${streams.toInt()}", fontWeight = FontWeight.Medium, fontSize = 14.sp)
                 Slider(value = streams, onValueChange = { streams = it }, valueRange = 1f..8f, steps = 6)
-                Text("Recebidos ficam em Download/Zeus.", color = Muted, fontSize = 12.sp)
+                Text("Pasta de recebidos", fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                val folder = remember(version) { DownloadFolder.label(activity) }
+                val custom = remember(version) { DownloadFolder.current(activity) != null }
+                Text(folder, color = Muted, fontSize = 12.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onChangeFolder) { Text("Alterar") }
+                    if (custom) TextButton(onClick = { DownloadFolder.reset(activity) }) { Text("Usar ${DownloadFolder.DEFAULT_LABEL}") }
+                }
                 val trusted = remember(version) { settings.trusted }
                 if (trusted.isNotEmpty()) {
                     Text("Aceitos automaticamente", fontWeight = FontWeight.Medium, fontSize = 14.sp)
@@ -555,6 +603,14 @@ private fun SettingsDialog(activity: MainActivity, onClose: () -> Unit) {
 }
 
 private fun openDownloads(activity: MainActivity) {
+    // Pasta escolhida pelo usuário: abre direto nela.
+    DownloadFolder.current(activity)?.let { tree ->
+        val i = Intent(Intent.ACTION_VIEW).setDataAndType(DownloadFolder.documentUri(tree), DocumentsContract.Document.MIME_TYPE_DIR)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { activity.startActivity(i) }.isSuccess) return
+        Toast.makeText(activity, "Os arquivos estão em ${DownloadFolder.label(activity)}", Toast.LENGTH_LONG).show()
+        return
+    }
     // Abre o app de arquivos na pasta Downloads (o Android não permite apontar direto para a subpasta).
     val intents = listOf(
         Intent(Intent.ACTION_VIEW).setDataAndType(

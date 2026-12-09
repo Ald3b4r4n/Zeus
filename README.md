@@ -51,8 +51,8 @@ Baixe a versão mais recente em **[Releases](https://github.com/Ald3b4r4n/Zeus/r
 2. O Zeus fica ativo com uma notificação fixa “Zeus pronto para receber”. Para desligar, toque em **Parar Zeus** na notificação.
 
 ### 3. Enviando
-- **PC → celular**: escolha o celular na lista da esquerda e **arraste arquivos ou pastas para a janela** (ou use **Arquivos ou pastas**, que aceita arquivos e pastas inteiras juntos, com Ctrl/Shift para vários; ou **Escolher pasta**). Aceite no celular. Os arquivos vão para **`Download/Zeus`**.
-- **Celular → PC**: toque no PC na lista → **Arquivos** ou **Pasta**. Ou, em qualquer app, **Compartilhar → Zeus**. Aceite no PC. Os arquivos vão para **`Downloads\Zeus`** (dá para mudar nas configurações).
+- **PC → celular**: escolha o celular na lista da esquerda e **arraste arquivos ou pastas para a janela** (ou use **Arquivos ou pastas**, que aceita arquivos e pastas inteiras juntos, com Ctrl/Shift para vários; ou **Escolher pasta**). Aceite no celular. Os arquivos vão para **`Download/Zeus`**, ou para a pasta que você escolher (**Alterar** no pedido ou em Configurações → Pasta de recebidos).
+- **Celular → PC**: toque no PC na lista → **Galeria** (fotos e vídeos, pelo seletor de fotos do Android), **Arquivos** ou **Pasta**. Ou, em qualquer app, **Compartilhar → Zeus**. Aceite no PC. Os arquivos vão para **`Downloads\Zeus`** (dá para mudar em **Alterar**, no próprio pedido, ou nas configurações).
 
 ### 4. Pausar e continuar
 No cartão da transferência, **⏸ pausa** e **▶ continua**, dos dois lados (quem envia ou quem recebe). Ao continuar, só os pedaços de 16 MB que ainda faltam são enviados de novo.

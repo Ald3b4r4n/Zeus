@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.0 — 2026-12-09
+
+- Android: botão **Galeria (fotos e vídeos)** ao enviar, usando o seletor de fotos do sistema, com álbuns e câmera. Não precisa mais navegar pela raiz do armazenamento para achar fotos.
+- Android: escolha a **pasta de recebidos** (Configurações → Pasta de recebidos, ou **Alterar** no próprio pedido). Sem escolha, continua em Download/Zeus. Pausar e continuar funcionam também na pasta escolhida.
+- Windows: **Alterar** a pasta de recebidos direto no pedido de recebimento (antes só nas configurações).
+
 ## 1.2.0 — 2026-12-09
 
 - Pausar e continuar transferências, no PC e no Android, dos dois lados (⏸ e ▶ no cartão da transferência).

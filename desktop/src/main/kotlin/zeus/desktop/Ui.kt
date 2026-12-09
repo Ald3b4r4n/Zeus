@@ -272,6 +272,7 @@ private fun MainScreen(node: ZeusNode, settings: DesktopSettings, window: Compos
         OfferDialog(
             offer = offer,
             destination = settings.downloadDir.toString(),
+            onChangeFolder = { chooseDownloadDir(window, settings)?.toString() },
             onAnswer = { accept, trust ->
                 if (accept && trust) settings.trust(offer.senderId, offer.senderName)
                 node.respond(offer.id, accept)
@@ -336,6 +337,18 @@ private fun TopBar(settings: DesktopSettings, ip: String?, version: Int, onSetti
  * Seletor do Windows para envio. Com [foldersOnly] = false aceita arquivos e pastas misturados
  * (Ctrl/Shift para vários); uma pasta selecionada é enviada inteira.
  */
+/** Escolhe a pasta de recebidos e salva nas configurações; devolve a nova pasta ou null se cancelado. */
+private fun chooseDownloadDir(window: ComposeWindow, settings: DesktopSettings): java.nio.file.Path? {
+    val chooser = JFileChooser(settings.downloadDir.toFile()).apply {
+        dialogTitle = "Pasta onde salvar os arquivos recebidos"
+        fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
+    }
+    if (chooser.showDialog(window, "Usar esta pasta") != JFileChooser.APPROVE_OPTION) return null
+    val dir = (chooser.selectedFile ?: chooser.currentDirectory ?: return null).toPath()
+    settings.downloadDir = dir
+    return dir
+}
+
 private fun pickToSend(window: ComposeWindow, startDir: File?, foldersOnly: Boolean): List<File> {
     val chooser = JFileChooser(startDir).apply {
         dialogTitle = if (foldersOnly) "Escolha a pasta para enviar (vai inteira, com subpastas)" else "Escolha arquivos e/ou pastas para enviar"
@@ -569,8 +582,14 @@ private fun statusOf(t: TransferSnapshot): StatusView = when (t.status) {
 }
 
 @Composable
-private fun OfferDialog(offer: IncomingOffer, destination: String, onAnswer: (accept: Boolean, trust: Boolean) -> Unit) {
+private fun OfferDialog(
+    offer: IncomingOffer,
+    destination: String,
+    onChangeFolder: () -> String?,
+    onAnswer: (accept: Boolean, trust: Boolean) -> Unit,
+) {
     var trust by remember(offer.id) { mutableStateOf(false) }
+    var dest by remember(offer.id) { mutableStateOf(destination) }
     AlertDialog(
         onDismissRequest = {},
         icon = { Icon(Icons.Filled.ArrowDownward, null, tint = Gold) },
@@ -583,7 +602,10 @@ private fun OfferDialog(offer: IncomingOffer, destination: String, onAnswer: (ac
                 offer.files.take(6).forEach { Text("• ${it.path}  (${Format.bytes(it.size)})", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 if (offer.files.size > 6) Text("… e mais ${offer.files.size - 6}", fontSize = 12.sp, color = Muted)
                 Spacer(Modifier.height(8.dp))
-                Text("Salvar em: $destination", fontSize = 12.sp, color = Muted)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Salvar em: $dest", fontSize = 12.sp, color = Muted, modifier = Modifier.weight(1f, fill = false))
+                    TextButton(onClick = { onChangeFolder()?.let { dest = it } }) { Text("Alterar", fontSize = 12.sp) }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { trust = !trust }) {
                     Checkbox(checked = trust, onCheckedChange = { trust = it })
                     Text("Sempre aceitar de ${offer.senderName}", fontSize = 13.sp)
@@ -609,13 +631,7 @@ private fun SettingsDialog(settings: DesktopSettings, window: ComposeWindow, onC
                 Text("Pasta de recebidos", fontWeight = FontWeight.Medium)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     key(version) { Text(settings.downloadDir.toString(), color = Muted, fontSize = 13.sp, modifier = Modifier.weight(1f)) }
-                    TextButton(onClick = {
-                        val chooser = JFileChooser(settings.downloadDir.toFile()).apply {
-                            dialogTitle = "Pasta onde salvar os arquivos recebidos"
-                            fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
-                        }
-                        if (chooser.showOpenDialog(window) == JFileChooser.APPROVE_OPTION) settings.downloadDir = chooser.selectedFile.toPath()
-                    }) { Text("Alterar") }
+                    TextButton(onClick = { chooseDownloadDir(window, settings) }) { Text("Alterar") }
                 }
                 Text("Conexões paralelas por envio: ${streams.toInt()}", fontWeight = FontWeight.Medium)
                 Slider(value = streams, onValueChange = { streams = it }, valueRange = 1f..8f, steps = 6)
