@@ -28,6 +28,9 @@ import javax.imageio.ImageIO
 import javax.swing.UIManager
 
 fun main() {
+    // Já existe um Zeus aberto? Só traz a janela dele para frente e sai.
+    if (SingleInstance.notifyRunningInstance()) return
+    SingleInstance.listen()
     runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
 
     val settings = DesktopSettings()
@@ -86,6 +89,19 @@ fun main() {
             icon = icon,
         ) {
             window.minimumSize = java.awt.Dimension(820, 560)
+
+            LaunchedEffect(Unit) {
+                SingleInstance.showRequests.collect {
+                    visible = true
+                    kotlinx.coroutines.delay(150) // espera a janela ficar visível
+                    if (window.extendedState and java.awt.Frame.ICONIFIED != 0) window.extendedState = java.awt.Frame.NORMAL
+                    // O Windows bloqueia toFront() de apps em segundo plano; "sempre visível" por um instante contorna.
+                    window.isAlwaysOnTop = true
+                    window.toFront()
+                    window.requestFocus()
+                    window.isAlwaysOnTop = false
+                }
+            }
 
             LaunchedEffect(Unit) {
                 node.events.collect { e ->

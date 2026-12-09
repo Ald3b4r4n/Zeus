@@ -85,7 +85,7 @@ Dicas:
 <details>
 <summary><b>“Não foi possível abrir a porta 52525”</b></summary>
 
-Já existe um Zeus aberto (veja a bandeja do sistema) ou outro programa usando a porta TCP 52525.
+Outro programa está usando a porta TCP 52525. (Abrir o Zeus de novo não causa isso: a segunda abertura só traz para frente a janela do Zeus que já está rodando na bandeja.)
 </details>
 
 <details>

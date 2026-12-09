@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.2 — 2026-12-09
+
+- Windows: abrir o Zeus de novo (atalho, Menu Iniciar) traz para frente a janela que já está aberta, mesmo minimizada ou na bandeja, em vez de mostrar "Não foi possível abrir a porta 52525".
 ## 1.0.1 — 2026-12-09
 
 - Novo ícone do app (Android e Windows) e logo no cabeçalho; destaque azul combinando com o ícone.
