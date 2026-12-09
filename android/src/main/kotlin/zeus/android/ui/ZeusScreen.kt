@@ -7,7 +7,10 @@ import android.provider.DocumentsContract
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.res.painterResource
+import zeus.android.R
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -87,7 +90,7 @@ import zeus.core.TransferSnapshot
 import zeus.core.TransferStatus
 
 private val Gold = Color(0xFFFFC531)
-private val Indigo = Color(0xFF7C8CFF)
+private val Indigo = Color(0xFF3DB4F2)
 private val Bg = Color(0xFF0D1120)
 private val Panel = Color(0xFF151B2E)
 private val PanelHi = Color(0xFF1D2540)
@@ -224,7 +227,7 @@ fun ZeusScreen(activity: MainActivity) {
                 }
                 if (pendingShare.isNotEmpty()) {
                     item {
-                        Banner("${pendingShare.size} item(ns) para enviar. Toque no aparelho de destino.", "Cancelar") { activity.pendingShare.value = emptyList() }
+                        Banner("${Format.count(pendingShare.size, "item", "itens")} para enviar. Toque no aparelho de destino.", "Cancelar") { activity.pendingShare.value = emptyList() }
                     }
                 }
                 item {
@@ -322,9 +325,7 @@ private fun Header(name: String, ip: String?, state: ZeusService.State, error: S
         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Panel).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(Gold.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
-            Icon(ZIcons.Bolt, null, tint = Gold, modifier = Modifier.size(30.dp))
-        }
+        Image(painterResource(R.drawable.zeus_logo), contentDescription = null, modifier = Modifier.size(48.dp))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text("Zeus", fontWeight = FontWeight.Bold, fontSize = 22.sp)
@@ -454,7 +455,7 @@ private fun OfferDialog(offer: IncomingOffer, onAnswer: (Boolean, Boolean) -> Un
         text = {
             Column {
                 Text(offer.title, fontWeight = FontWeight.Medium)
-                Text("${offer.files.size} arquivo(s) · ${Format.bytes(offer.totalBytes)}", color = Muted, fontSize = 13.sp)
+                Text("${Format.count(offer.files.size, "arquivo", "arquivos")} · ${Format.bytes(offer.totalBytes)}", color = Muted, fontSize = 13.sp)
                 Spacer(Modifier.height(6.dp))
                 offer.files.take(5).forEach { Text("• ${it.path}", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 if (offer.files.size > 5) Text("… e mais ${offer.files.size - 5}", fontSize = 12.sp, color = Muted)

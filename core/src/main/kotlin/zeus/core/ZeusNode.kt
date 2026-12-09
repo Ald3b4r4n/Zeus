@@ -510,7 +510,7 @@ class ZeusNode(
 
         fun incompleteReason(): String? {
             val missing = states.count { !it.committed }
-            return if (missing == 0) null else "$missing arquivo(s) incompleto(s)"
+            return if (missing == 0) null else Format.count(missing, "arquivo incompleto", "arquivos incompletos")
         }
 
         fun savedLocation(): String? {

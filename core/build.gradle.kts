@@ -34,5 +34,6 @@ tasks.register<JavaExec>("cli") {
     description = "Zeus em linha de comando (send/receive)"
     classpath = sourceSets["main"].runtimeClasspath
     mainClass.set("zeus.core.Cli")
+    jvmArgs("-Dfile.encoding=UTF-8")
     standardInput = System.`in`
 }

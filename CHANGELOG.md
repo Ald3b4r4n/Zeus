@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.1 — 2026-12-09
+
+- Novo ícone do app (Android e Windows) e logo no cabeçalho; destaque azul combinando com o ícone.
+- Ícone adaptativo do Android cabe inteiro na máscara redonda (HyperOS/MIUI).
+- Números sempre no padrão brasileiro: "1,0 GB", "78,2 MB/s" (antes saía "1.0 GB" no Windows).
+- Plurais corretos ("1 arquivo", "3 arquivos") no lugar de "arquivo(s)" e "item(ns)".
+- Nome do programa sem acentos quebrados no aviso do Firewall do Windows.
+- Linha de comando com acentos corretos no terminal.
 ## 1.0.0 — 2026-12-08
 
 Primeira versão.
@@ -12,3 +20,4 @@ Primeira versão.
 - Desktop: bandeja do sistema, arrastar e soltar, liberação do Firewall do Windows, instalador MSI/EXE.
 - Android: serviço em primeiro plano, notificações para aceitar/recusar, arquivos em Download/Zeus.
 - CLI (`zeus send` / `zeus receive`).
+

@@ -101,19 +101,25 @@ fun describeFiles(paths: List<String>): String {
     val roots = paths.map { it.substringBefore('/') }.distinct()
     return when {
         paths.size == 1 -> paths[0].substringAfterLast('/')
-        roots.size == 1 -> "${roots[0]} (${paths.size} arquivos)"
+        roots.size == 1 -> "${roots[0]} (${Format.count(paths.size, "arquivo", "arquivos")})"
         else -> "${paths[0].substringAfterLast('/')} e mais ${paths.size - 1}"
     }
 }
 
 object Format {
+    /** Números sempre no padrão brasileiro (1,5 GB), independente do idioma do sistema. */
+    private val ptBR: java.util.Locale = java.util.Locale.forLanguageTag("pt-BR")
+
+    /** "1 arquivo", "3 arquivos". */
+    fun count(n: Int, singular: String, plural: String): String = "$n ${if (n == 1) singular else plural}"
+
     fun bytes(b: Long): String {
         if (b < 1024) return "$b B"
         val units = arrayOf("KB", "MB", "GB", "TB")
         var v = b / 1024.0
         var i = 0
         while (v >= 1024 && i < units.lastIndex) { v /= 1024; i++ }
-        return if (v >= 100) "%.0f %s".format(v, units[i]) else "%.1f %s".format(v, units[i])
+        return if (v >= 100) String.format(ptBR, "%.0f %s", v, units[i]) else String.format(ptBR, "%.1f %s", v, units[i])
     }
 
     fun speed(bps: Double): String = if (bps <= 0) "—" else bytes(bps.toLong()) + "/s"

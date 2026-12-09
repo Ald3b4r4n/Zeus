@@ -14,6 +14,10 @@ import kotlin.system.exitProcess
 object Cli {
     @JvmStatic
     fun main(args: Array<String>) {
+        // Acentos corretos no terminal: usa a codificação do console ou UTF-8 quando a saída é redirecionada.
+        val charset = System.console()?.charset() ?: Charsets.UTF_8
+        System.setOut(java.io.PrintStream(java.io.FileOutputStream(java.io.FileDescriptor.out), true, charset))
+        System.setErr(java.io.PrintStream(java.io.FileOutputStream(java.io.FileDescriptor.err), true, charset))
         val streamsArg = args.indexOf("--streams").takeIf { it >= 0 }?.let { args.getOrNull(it + 1)?.toIntOrNull() }
         val portArg = args.indexOf("--port").takeIf { it >= 0 }?.let { args.getOrNull(it + 1)?.toIntOrNull() }
         val positional = args.filterIndexed { i, a -> !a.startsWith("--") && (i == 0 || args[i - 1] !in setOf("--streams", "--port")) }

@@ -5,12 +5,15 @@ Saídas:
   art/zeus.png, art/zeus.ico                         (instalador / Linux)
   desktop/src/main/resources/zeus.png                (janela e bandeja)
   android/src/main/res/mipmap-*/ic_launcher_bg.png   (camada do ícone adaptativo)
+  android/src/main/res/drawable-nodpi/zeus_logo.png  (logo no cabeçalho do app)
 """
-import shutil
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
 
 ROOT = Path(__file__).resolve().parent.parent
 ART = ROOT / "art"
@@ -38,7 +41,7 @@ def main() -> None:
     src_path = Path(sys.argv[1]) if len(sys.argv) > 1 else ART / "zeus-source.png"
     src = square(Image.open(src_path).convert("RGBA"))
     if src_path.resolve() != (ART / "zeus-source.png").resolve():
-        shutil.copyfile(src_path, ART / "zeus-source.png")
+        src.save(ART / "zeus-source.png")
 
     # Desktop: cantos arredondados, estilo ícone de app.
     desk = rounded(src.resize((1024, 1024), Image.LANCZOS), 0.22)
@@ -49,15 +52,19 @@ def main() -> None:
     desk.save(ART / "zeus.ico", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
 
     # Android: camada de 108dp. O lançador mostra só os 72dp do centro, então a arte
-    # entra reduzida a 84% sobre a cor da borda, para as pontas do raio não serem cortadas.
-    edge = src.getpixel((4, 4))
-    big = Image.new("RGBA", (1024, 1024), edge)
-    inner = src.resize((860, 860), Image.LANCZOS)
-    big.paste(inner, ((1024 - 860) // 2, (1024 - 860) // 2))
+    # entra reduzida a 74% (cabe na máscara redonda) sobre a própria arte ampliada e desfocada (o gradiente continua até a borda).
+    big = src.resize((1024, 1024), Image.LANCZOS).filter(ImageFilter.GaussianBlur(60))
+    inner = src.resize((758, 758), Image.LANCZOS)
+    big.paste(inner, ((1024 - 758) // 2, (1024 - 758) // 2))
     for name, scale in DENSITIES.items():
         d = RES / f"mipmap-{name}"
         d.mkdir(parents=True, exist_ok=True)
         big.resize((round(108 * scale), round(108 * scale)), Image.LANCZOS).save(d / "ic_launcher_bg.png")
+
+    # Android: logo arredondado para o cabeçalho do app.
+    logo_dir = RES / "drawable-nodpi"
+    logo_dir.mkdir(parents=True, exist_ok=True)
+    desk.resize((192, 192), Image.LANCZOS).save(logo_dir / "zeus_logo.png")
     print("Ícones gerados a partir de", src_path)
 
 

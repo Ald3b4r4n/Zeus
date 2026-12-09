@@ -174,6 +174,15 @@ class TransferTest {
     }
 
     @Test
+    fun formataNoPadraoBrasileiro() {
+        assertEquals("1,0 GB", Format.bytes(1L shl 30))
+        assertEquals("78,2 MB/s", Format.speed(78.2 * 1024 * 1024))
+        assertEquals("1 arquivo", Format.count(1, "arquivo", "arquivos"))
+        assertEquals("3 arquivos", Format.count(3, "arquivo", "arquivos"))
+        assertEquals("Album (2 arquivos)", describeFiles(listOf("Album/a.jpg", "Album/b.jpg")))
+    }
+
+    @Test
     fun planejaPedacos() {
         val chunks = planChunks(listOf(0, 10, Protocol.CHUNK_SIZE * 2 + 1))
         assertEquals(1 + 1 + 3, chunks.size)

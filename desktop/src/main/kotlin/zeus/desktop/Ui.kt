@@ -2,6 +2,10 @@ package zeus.desktop
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import javax.imageio.ImageIO
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -104,7 +108,7 @@ import java.io.File
 import javax.swing.JFileChooser
 
 private val Gold = Color(0xFFFFC531)
-private val Indigo = Color(0xFF7C8CFF)
+private val Indigo = Color(0xFF3DB4F2)
 private val Bg = Color(0xFF0D1120)
 private val Panel = Color(0xFF151B2E)
 private val PanelHi = Color(0xFF1D2540)
@@ -235,6 +239,7 @@ private fun MainScreen(node: ZeusNode, settings: DesktopSettings, window: Compos
                 Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     DropZone(
                         target = selected,
+                        streams = remember(settingsVersion) { settings.streams },
                         dragging = dragging,
                         onPickFiles = {
                             val dialog = FileDialog(window, "Escolha os arquivos para enviar", FileDialog.LOAD).apply { isMultipleMode = true }
@@ -299,7 +304,10 @@ private fun TopBar(settings: DesktopSettings, ip: String?, version: Int, onSetti
         Modifier.fillMaxWidth().background(Panel).padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Gold.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
+        val logo = remember { appLogo() }
+        if (logo != null) {
+            Image(logo, contentDescription = null, modifier = Modifier.size(40.dp))
+        } else {
             Icon(Icons.Filled.Bolt, null, tint = Gold, modifier = Modifier.size(28.dp))
         }
         Spacer(Modifier.width(12.dp))
@@ -321,6 +329,10 @@ private fun TopBar(settings: DesktopSettings, ip: String?, version: Int, onSetti
         IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, "Configurações") }
     }
 }
+
+private fun appLogo(): BitmapPainter? = runCatching {
+    Thread.currentThread().contextClassLoader.getResourceAsStream("zeus.png")?.use { BitmapPainter(ImageIO.read(it).toComposeImageBitmap()) }
+}.getOrNull()
 
 @Composable
 private fun <T> key(k: T, content: @Composable () -> Unit) = androidx.compose.runtime.key(k) { content() }
@@ -412,7 +424,7 @@ private fun PeerRow(p: Peer, isSelected: Boolean, onClick: () -> Unit, onRemove:
 }
 
 @Composable
-private fun DropZone(target: Peer?, dragging: Boolean, onPickFiles: () -> Unit, onPickFolder: () -> Unit) {
+private fun DropZone(target: Peer?, streams: Int, dragging: Boolean, onPickFiles: () -> Unit, onPickFolder: () -> Unit) {
     val borderColor by animateColorAsState(if (dragging) Gold else scheme.outline)
     val bg by animateColorAsState(if (dragging) Gold.copy(alpha = 0.08f) else Panel)
     Column(
@@ -424,11 +436,11 @@ private fun DropZone(target: Peer?, dragging: Boolean, onPickFiles: () -> Unit, 
         Icon(Icons.Filled.UploadFile, null, tint = if (dragging) Gold else Indigo, modifier = Modifier.size(40.dp))
         Spacer(Modifier.height(8.dp))
         Text(
-            if (target != null) "Arraste arquivos ou pastas aqui para enviar a ${target.name}" else "Escolha um aparelho e arraste arquivos ou pastas aqui",
+            if (target != null) "Arraste arquivos ou pastas aqui para enviar para ${target.name}" else "Escolha um aparelho e arraste arquivos ou pastas aqui",
             fontWeight = FontWeight.Medium,
         )
         Spacer(Modifier.height(4.dp))
-        Text("Sem limite de tamanho · ${Protocol.DEFAULT_STREAMS}+ conexões em paralelo", color = Muted, fontSize = 12.sp)
+        Text("Sem limite de tamanho · ${Format.count(streams, "conexão", "conexões em paralelo")}", color = Muted, fontSize = 12.sp)
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(onClick = onPickFiles, enabled = target != null) {
@@ -474,7 +486,7 @@ private fun TransferRow(t: TransferSnapshot, onCancel: (Long) -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(t.title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    (if (t.direction == Direction.SEND) "Para " else "De ") + t.peerName + " · " + Format.bytes(t.totalBytes) + (if (t.fileCount > 1) " · ${t.fileCount} arquivos" else ""),
+                    (if (t.direction == Direction.SEND) "Para " else "De ") + t.peerName + " · " + Format.bytes(t.totalBytes) + (if (t.fileCount > 1) " · ${Format.count(t.fileCount, "arquivo", "arquivos")}" else ""),
                     color = Muted, fontSize = 12.sp,
                 )
             }
@@ -503,7 +515,7 @@ private fun statusOf(t: TransferSnapshot): StatusView = when (t.status) {
     TransferStatus.WAITING -> StatusView("Aguardando ${t.peerName} aceitar…", Muted, null)
     TransferStatus.RUNNING -> {
         val eta = t.etaSeconds?.let { " · faltam ${Format.duration(it)}" } ?: ""
-        StatusView("${Format.bytes(t.bytesDone)} de ${Format.bytes(t.totalBytes)} · ${Format.speed(t.speed)}$eta · ${t.streams} conexões", Color(0xFFE8EBF7), null)
+        StatusView("${Format.bytes(t.bytesDone)} de ${Format.bytes(t.totalBytes)} · ${Format.speed(t.speed)}$eta · ${Format.count(t.streams, "conexão", "conexões")}", Color(0xFFE8EBF7), null)
     }
     TransferStatus.DONE -> {
         val secs = ((t.finishedAt ?: t.startedAt) - t.startedAt) / 1000
@@ -523,8 +535,8 @@ private fun OfferDialog(offer: IncomingOffer, destination: String, onAnswer: (ac
         title = { Text("${offer.senderName} quer enviar") },
         text = {
             Column {
-                Text("${offer.title}", fontWeight = FontWeight.Medium)
-                Text("${offer.files.size} arquivo(s) · ${Format.bytes(offer.totalBytes)} · ${offer.senderHost}", color = Muted, fontSize = 13.sp)
+                Text(offer.title, fontWeight = FontWeight.Medium)
+                Text("${Format.count(offer.files.size, "arquivo", "arquivos")} · ${Format.bytes(offer.totalBytes)} · ${offer.senderHost}", color = Muted, fontSize = 13.sp)
                 Spacer(Modifier.height(8.dp))
                 offer.files.take(6).forEach { Text("• ${it.path}  (${Format.bytes(it.size)})", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 if (offer.files.size > 6) Text("… e mais ${offer.files.size - 6}", fontSize = 12.sp, color = Muted)
