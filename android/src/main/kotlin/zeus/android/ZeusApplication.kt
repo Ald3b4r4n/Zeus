@@ -6,9 +6,19 @@ import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
 import android.provider.Settings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import zeus.android.update.ReleaseInfo
+import zeus.android.update.SemVer
+import zeus.android.update.UpdateChecker
+import zeus.android.update.UpdateDownloads
+import zeus.android.update.UpdateInstaller
 import zeus.core.DeviceIdentity
 import zeus.core.NodeSettings
 import zeus.core.Platforms
@@ -22,6 +32,13 @@ class ZeusApplication : Application() {
     lateinit var node: ZeusNode
         private set
 
+    val updateInstaller by lazy { UpdateInstaller(this) }
+    val updateDownloads by lazy { UpdateDownloads(this, updateInstaller) }
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val _update = MutableStateFlow<UpdateUiState>(UpdateUiState.Idle)
+    val update: StateFlow<UpdateUiState> = _update.asStateFlow()
+    private var checkedAt = 0L
+
     override fun onCreate() {
         super.onCreate()
         settings = AndroidSettings(this)
@@ -32,6 +49,29 @@ class ZeusApplication : Application() {
         )
         SendPreparer.clearCache(this)
         createChannels()
+        updateDownloads.restore()
+    }
+
+    /**
+     * Procura versão nova no GitHub. [silent] = checagem automática ao abrir o app: não mostra
+     * "verificando" nem erro (sem internet fica quieto) e roda no máximo a cada 6 horas.
+     */
+    fun checkForUpdates(silent: Boolean = false) {
+        if (_update.value is UpdateUiState.Checking) return
+        val now = System.currentTimeMillis()
+        if (silent && (now - checkedAt < 6 * 3600_000L || _update.value is UpdateUiState.Available)) return
+        checkedAt = now
+        appScope.launch {
+            if (!silent) _update.value = UpdateUiState.Checking
+            val current = SemVer.parse(BuildConfig.VERSION_NAME)
+            val latest = withContext(Dispatchers.IO) { runCatching { UpdateChecker.latest() }.getOrNull() }
+            _update.value = when {
+                latest != null && current != null && latest.version > current -> UpdateUiState.Available(latest)
+                silent -> UpdateUiState.Idle
+                latest == null -> UpdateUiState.Failed
+                else -> UpdateUiState.UpToDate
+            }
+        }
     }
 
     private fun createChannels() {
@@ -51,6 +91,14 @@ class ZeusApplication : Application() {
         const val CHANNEL_OFFERS = "offers"
         const val CHANNEL_DONE = "done"
     }
+}
+
+sealed interface UpdateUiState {
+    data object Idle : UpdateUiState
+    data object Checking : UpdateUiState
+    data object UpToDate : UpdateUiState
+    data object Failed : UpdateUiState
+    data class Available(val release: ReleaseInfo) : UpdateUiState
 }
 
 val Context.zeus: ZeusApplication get() = applicationContext as ZeusApplication

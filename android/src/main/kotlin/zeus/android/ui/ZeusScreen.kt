@@ -89,16 +89,16 @@ import zeus.core.Platforms
 import zeus.core.TransferSnapshot
 import zeus.core.TransferStatus
 
-private val Gold = Color(0xFFFFC531)
-private val Indigo = Color(0xFF3DB4F2)
-private val Bg = Color(0xFF0D1120)
-private val Panel = Color(0xFF151B2E)
-private val PanelHi = Color(0xFF1D2540)
-private val Muted = Color(0xFF8D96B5)
-private val Ok = Color(0xFF4ADE80)
-private val Bad = Color(0xFFF87171)
+internal val Gold = Color(0xFFFFC531)
+internal val Indigo = Color(0xFF3DB4F2)
+internal val Bg = Color(0xFF0D1120)
+internal val Panel = Color(0xFF151B2E)
+internal val PanelHi = Color(0xFF1D2540)
+internal val Muted = Color(0xFF8D96B5)
+internal val Ok = Color(0xFF4ADE80)
+internal val Bad = Color(0xFFF87171)
 
-private val scheme = darkColorScheme(
+internal val scheme = darkColorScheme(
     primary = Gold,
     onPrimary = Color(0xFF1A1300),
     secondary = Indigo,
@@ -112,7 +112,7 @@ private val scheme = darkColorScheme(
 )
 
 /** Ícones desenhados aqui para não depender do pacote grande de ícones. */
-private object ZIcons {
+internal object ZIcons {
     val Bolt: ImageVector = ImageVector.Builder("bolt", 24.dp, 24.dp, 24f, 24f).apply {
         path(fill = androidx.compose.ui.graphics.SolidColor(Color.White)) {
             moveTo(13.5f, 1.5f); lineTo(4.5f, 13.5f); lineTo(10.5f, 13.5f); lineTo(9f, 22.5f)
@@ -175,6 +175,8 @@ fun ZeusScreen(activity: MainActivity) {
 
     var target by remember { mutableStateOf<Peer?>(null) }
     var showSettings by remember { mutableStateOf(false) }
+    var showAbout by remember { mutableStateOf(false) }
+    val update by app.update.collectAsState()
     var preparing by remember { mutableStateOf(false) }
     val ip = remember(peers.size, serviceState) { NetworkInfo.localAddresses().firstOrNull()?.address }
 
@@ -204,6 +206,10 @@ fun ZeusScreen(activity: MainActivity) {
     }
 
     MaterialTheme(colorScheme = scheme) {
+        if (showAbout) {
+            Surface(color = Bg, modifier = Modifier.fillMaxSize()) { AboutScreen(activity, onBack = { showAbout = false }) }
+            return@MaterialTheme
+        }
         Surface(color = Bg, modifier = Modifier.fillMaxSize()) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize().safeDrawingPadding().imePadding(),
@@ -217,8 +223,12 @@ fun ZeusScreen(activity: MainActivity) {
                         state = serviceState,
                         error = serviceError,
                         onSettings = { showSettings = true },
+                        onAbout = { showAbout = true },
                         onStart = { ZeusService.start(activity) },
                     )
+                }
+                (update as? zeus.android.UpdateUiState.Available)?.let { u ->
+                    item { Banner("Zeus ${u.release.version} disponível. Atualize sem sair do app.", "Ver") { showAbout = true } }
                 }
                 if (localNetworkBlocked) {
                     item {
@@ -320,7 +330,7 @@ fun ZeusScreen(activity: MainActivity) {
 }
 
 @Composable
-private fun Header(name: String, ip: String?, state: ZeusService.State, error: String?, onSettings: () -> Unit, onStart: () -> Unit) {
+private fun Header(name: String, ip: String?, state: ZeusService.State, error: String?, onSettings: () -> Unit, onAbout: () -> Unit, onStart: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Panel).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -341,6 +351,7 @@ private fun Header(name: String, ip: String?, state: ZeusService.State, error: S
         if (state == ZeusService.State.STOPPED || state == ZeusService.State.ERROR) {
             TextButton(onClick = onStart) { Text("Iniciar") }
         }
+        IconButton(onClick = onAbout) { Icon(Icons.Filled.Info, "Sobre", tint = Muted) }
         IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, "Configurações", tint = Muted) }
     }
 }

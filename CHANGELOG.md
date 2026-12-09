@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0 — 2026-12-09
+
+- Android: atualização pelo próprio app. Em Sobre → Baixar e instalar: o Zeus baixa o APK da release no GitHub (download pelo Android, continua fora do app), confere SHA-256, pacote, versão e assinatura e abre o instalador.
+- Android: ao abrir, o Zeus verifica se há versão nova e avisa na tela inicial.
+- Android: nova tela Sobre (versão, atualização, novidades, desenvolvedor, privacidade).
+- Windows: "Arquivos ou pastas" aceita pastas inteiras (com subpastas) junto com arquivos; o seletor lembra a última pasta usada.
 ## 1.0.2 — 2026-12-09
 
 - Windows: abrir o Zeus de novo (atalho, Menu Iniciar) traz para frente a janela que já está aberta, mesmo minimizada ou na bandeja, em vez de mostrar "Não foi possível abrir a porta 52525".

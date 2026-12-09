@@ -96,7 +96,6 @@ import zeus.core.TransferSnapshot
 import zeus.core.TransferStatus
 import zeus.core.ZeusNode
 import zeus.core.collectLocalSources
-import java.awt.FileDialog
 import java.awt.datatransfer.DataFlavor
 import java.awt.dnd.DnDConstants
 import java.awt.dnd.DropTarget
@@ -162,6 +161,7 @@ private fun MainScreen(node: ZeusNode, settings: DesktopSettings, window: Compos
     var showSettings by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
     var firewallOk by remember { mutableStateOf(true) }
+    var lastDir by remember { mutableStateOf<File?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val addresses = remember(peers.size) { NetworkInfo.localAddresses() }
 
@@ -242,21 +242,13 @@ private fun MainScreen(node: ZeusNode, settings: DesktopSettings, window: Compos
                         streams = remember(settingsVersion) { settings.streams },
                         dragging = dragging,
                         onPickFiles = {
-                            val dialog = FileDialog(window, "Escolha os arquivos para enviar", FileDialog.LOAD).apply { isMultipleMode = true }
-                            dialog.isVisible = true
-                            val files = dialog.files?.toList().orEmpty()
-                            if (files.isNotEmpty()) sendFiles(files)
+                            // Arquivos e pastas juntos: pasta selecionada vai inteira, com subpastas.
+                            val files = pickToSend(window, lastDir, foldersOnly = false)
+                            if (files.isNotEmpty()) { lastDir = files.first().parentFile; sendFiles(files) }
                         },
                         onPickFolder = {
-                            val chooser = JFileChooser().apply {
-                                dialogTitle = "Escolha a pasta para enviar"
-                                fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
-                                isMultiSelectionEnabled = true
-                            }
-                            if (chooser.showOpenDialog(window) == JFileChooser.APPROVE_OPTION) {
-                                val files = chooser.selectedFiles?.toList()?.ifEmpty { null } ?: listOfNotNull(chooser.selectedFile)
-                                if (files.isNotEmpty()) sendFiles(files)
-                            }
+                            val files = pickToSend(window, lastDir, foldersOnly = true)
+                            if (files.isNotEmpty()) { lastDir = files.first().parentFile; sendFiles(files) }
                         },
                     )
                     TransfersPanel(transfers, onCancel = { node.cancel(it) }, onClear = { node.clearFinished() }, modifier = Modifier.weight(1f))
@@ -328,6 +320,25 @@ private fun TopBar(settings: DesktopSettings, ip: String?, version: Int, onSetti
         Spacer(Modifier.width(8.dp))
         IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, "Configurações") }
     }
+}
+
+/**
+ * Seletor do Windows para envio. Com [foldersOnly] = false aceita arquivos e pastas misturados
+ * (Ctrl/Shift para vários); uma pasta selecionada é enviada inteira.
+ */
+private fun pickToSend(window: ComposeWindow, startDir: File?, foldersOnly: Boolean): List<File> {
+    val chooser = JFileChooser(startDir).apply {
+        dialogTitle = if (foldersOnly) "Escolha a pasta para enviar (vai inteira, com subpastas)" else "Escolha arquivos e/ou pastas para enviar"
+        fileSelectionMode = if (foldersOnly) JFileChooser.DIRECTORIES_ONLY else JFileChooser.FILES_AND_DIRECTORIES
+        isMultiSelectionEnabled = true
+        approveButtonText = "Enviar"
+        approveButtonToolTipText = "Enviar os itens selecionados. Pastas vão inteiras."
+    }
+    if (chooser.showDialog(window, "Enviar") != JFileChooser.APPROVE_OPTION) return emptyList()
+    val picked = chooser.selectedFiles?.toList()?.ifEmpty { null } ?: listOfNotNull(chooser.selectedFile)
+    // Modo pasta sem nada selecionado: envia a pasta que está aberta no seletor.
+    if (picked.isEmpty() && foldersOnly) return listOfNotNull(chooser.currentDirectory)
+    return picked.filter { it.exists() }
 }
 
 private fun appLogo(): BitmapPainter? = runCatching {
@@ -444,7 +455,7 @@ private fun DropZone(target: Peer?, streams: Int, dragging: Boolean, onPickFiles
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(onClick = onPickFiles, enabled = target != null) {
-                Icon(Icons.Filled.UploadFile, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Escolher arquivos")
+                Icon(Icons.Filled.UploadFile, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Arquivos ou pastas")
             }
             OutlinedButton(onClick = onPickFolder, enabled = target != null) {
                 Icon(Icons.Filled.CreateNewFolder, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Escolher pasta")

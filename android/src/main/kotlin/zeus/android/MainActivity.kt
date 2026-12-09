@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity() {
         handleShare(intent)
         setContent { ZeusScreen(activity = this) }
         requestNeededPermissions()
+        zeus.checkForUpdates(silent = true)
     }
 
     override fun onStart() {

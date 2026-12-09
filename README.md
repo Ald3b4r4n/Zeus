@@ -36,8 +36,8 @@ Baixe a versão mais recente em **[Releases](https://github.com/Ald3b4r4n/Zeus/r
 
 | Plataforma | Arquivo | Observação |
 |---|---|---|
-| Windows 10/11 (64 bits) | `Zeus-x.y.z.msi` ou `Zeus-x.y.z.exe` | Instalador. Não precisa de Java (já vem embutido). |
-| Android 10 ou superior | `Zeus-x.y.z.apk` | Permita “instalar apps desconhecidos” para o navegador/gerenciador de arquivos. |
+| Windows 10/11 (64 bits) | `Zeus-x.y.z-windows-x64.msi` ou `Zeus-x.y.z-windows-x64-setup.exe` | Instalador. Não precisa de Java (já vem embutido). |
+| Android 10 ou superior | `Zeus-x.y.z-android.apk` | Permita “instalar apps desconhecidos” para o navegador/gerenciador de arquivos. |
 
 ## Como usar
 
@@ -51,8 +51,11 @@ Baixe a versão mais recente em **[Releases](https://github.com/Ald3b4r4n/Zeus/r
 2. O Zeus fica ativo com uma notificação fixa “Zeus pronto para receber”. Para desligar, toque em **Parar Zeus** na notificação.
 
 ### 3. Enviando
-- **PC → celular**: escolha o celular na lista da esquerda e **arraste arquivos ou pastas para a janela** (ou use *Escolher arquivos* / *Escolher pasta*). Aceite no celular. Os arquivos vão para **`Download/Zeus`**.
+- **PC → celular**: escolha o celular na lista da esquerda e **arraste arquivos ou pastas para a janela** (ou use **Arquivos ou pastas**, que aceita arquivos e pastas inteiras juntos, com Ctrl/Shift para vários; ou **Escolher pasta**). Aceite no celular. Os arquivos vão para **`Download/Zeus`**.
 - **Celular → PC**: toque no PC na lista → **Arquivos** ou **Pasta**. Ou, em qualquer app, **Compartilhar → Zeus**. Aceite no PC. Os arquivos vão para **`Downloads\Zeus`** (dá para mudar nas configurações).
+
+### 4. Atualizações e Sobre (Android)
+Ao abrir, o app procura versão nova no GitHub e avisa no topo da tela. Toque em **ⓘ → Baixar e instalar**: o Android baixa o APK (com progresso na notificação, mesmo fora do app), o Zeus confere o SHA-256 publicado na release, o pacote, a versão e a assinatura, e abre o instalador. Na primeira vez o Android pede para permitir que o Zeus instale apps. A tela **Sobre** também mostra a versão, as novidades e o contato do desenvolvedor.
 
 ## Velocidade: o que esperar e como tirar o máximo
 
