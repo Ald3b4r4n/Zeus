@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.0.2 — 2026-12-09
+
+- Acesso remoto (Android): a **pinça dá zoom no ponto dos dedos**, e mover os dois dedos durante a pinça arrasta a imagem. Com zoom, a imagem pode encostar nas bordas em vez de ficar sempre centralizada.
+- Dois dedos agora decidem no começo do gesto entre **zoom** e **rolagem**, sem misturar os dois. A rolagem tem **inércia**.
+- Cursor maior, com contorno (aparece em qualquer fundo), e cursor de texto. Vibração ao segurar (botão direito) e ao começar a arrastar.
+- **Barra de teclas nova**, em duas linhas: Ctrl/Alt/Shift/Win (um toque vale para a próxima tecla; dois toques prendem até tocar de novo), Esc, Tab, Enter, ⌫, Del, setas, Home/End, PgUp/PgDn, Ins, PrtSc, F1–F12; e atalhos prontos: copiar, colar, recortar, desfazer, refazer, selecionar tudo, salvar, localizar, **Alt+Tab** (Alt fica preso: toque Tab para passar de janela), fechar janela, área de trabalho, Explorador, Executar, recorte de tela, Gerenciador de Tarefas, abas, zoom e volume. A barra aparece junto com o teclado.
+- **Imagem mais fluida com atraso de rede** (Tailscale pelo relay, 4G/5G): o PC mede o tempo de ida e volta e a banda e deixa até 6 quadros a caminho quando a rede aguenta (antes eram sempre 2); quando a fila cresce, baixa a qualidade do JPEG sozinho e sobe de novo depois.
+- Qualidade automática: nos dados móveis, imagem de 1600 px a 24 quadros/s (antes 1280 px a 12); reavalia ao trocar entre Wi-Fi e dados móveis. Botão **Ajustar** volta o zoom ao normal.
+
 ## 2.0.1 — 2026-12-09
 
 - Android: corrigido o fechamento do app ao abrir o acesso remoto, assim que a tela do PC aparecia. O envio de toques, teclas e confirmações agora sai por uma thread própria (o Android não deixa usar a rede na thread da tela).

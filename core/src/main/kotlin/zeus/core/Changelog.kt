@@ -8,6 +8,17 @@ data class ChangelogEntry(val version: String, val date: String, val notes: List
 
 val CHANGELOG = listOf(
     ChangelogEntry(
+        "2.0.2", "2026-12-09",
+        listOf(
+            "Acesso remoto: a pinça dá zoom exatamente onde estão os dedos, e mover os dois dedos durante a pinça arrasta a imagem.",
+            "Dois dedos agora distinguem zoom de rolagem; a rolagem tem inércia, como no celular.",
+            "Cursor maior e com contorno, cursor de texto, vibração ao segurar (botão direito) e ao começar a arrastar.",
+            "Nova barra de teclas: Ctrl/Alt/Shift/Win valem para a próxima tecla ou ficam presos (dois toques), Enter, apagar, F1–F12 e atalhos prontos (copiar, colar, desfazer, Alt+Tab, fechar janela, área de trabalho, volume…).",
+            "Imagem mais fluida em redes com atraso (Tailscale, 4G/5G): mais quadros a caminho quando a rede aguenta e qualidade que cai sozinha quando ela congestiona.",
+            "Qualidade automática reavalia ao trocar entre Wi-Fi e dados móveis; botão Ajustar volta o zoom ao normal.",
+        ),
+    ),
+    ChangelogEntry(
         "2.0.1", "2026-12-09",
         listOf(
             "Android: corrigido o fechamento do app ao abrir o acesso remoto, assim que a tela do PC aparecia.",

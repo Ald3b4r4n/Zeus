@@ -1,0 +1,725 @@
+package zeus.android.remote
+
+import android.content.ClipboardManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import zeus.android.SendPreparer
+import zeus.android.ui.Bad
+import zeus.android.ui.Gold
+import zeus.android.ui.Muted
+import zeus.android.zeus
+import zeus.core.Format
+import zeus.core.Peer
+import zeus.core.Platforms
+import zeus.core.remote.RemoteProtocol
+import zeus.core.remote.RemoteViewer
+import zeus.core.remote.ViewerMsg
+import zeus.core.remote.Vk
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.min
+
+internal enum class Mods(val vk: Int, val label: String) { CTRL(Vk.CONTROL, "Ctrl"), ALT(Vk.MENU, "Alt"), SHIFT(Vk.SHIFT, "Shift"), WIN(Vk.LWIN, "Win") }
+
+/** Modificador na barra: vale só para a próxima tecla ([ONCE]) ou fica segurado no PC ([LOCKED]). */
+internal enum class ModState { ONCE, LOCKED }
+
+/** Zoom e posição da imagem do PC na tela do celular. */
+internal class Viewport {
+    var view by mutableStateOf(IntSize(1, 1))
+    var zoom by mutableFloatStateOf(1f)
+        private set
+    /** Canto superior esquerdo da imagem na tela; null = centralizada. */
+    private var origin by mutableStateOf<Offset?>(null)
+
+    fun scale(f: IntSize) = min(view.width.toFloat() / f.width, view.height.toFloat() / f.height) * zoom
+
+    fun originOf(f: IntSize): Offset {
+        val s = scale(f)
+        return clamp(f, origin ?: Offset((view.width - f.width * s) / 2, (view.height - f.height * s) / 2))
+    }
+
+    /** Onde a imagem é maior que a tela, ela cobre a tela; onde é menor, fica inteira à vista. */
+    private fun clamp(f: IntSize, o: Offset): Offset {
+        val s = scale(f)
+        val w = f.width * s
+        val h = f.height * s
+        val x = if (w <= view.width) o.x.coerceIn(0f, view.width - w) else o.x.coerceIn(view.width - w, 0f)
+        val y = if (h <= view.height) o.y.coerceIn(0f, view.height - h) else o.y.coerceIn(view.height - h, 0f)
+        return Offset(x, y)
+    }
+
+    /** Pinça: o ponto da imagem sob os dedos ([focus]) continua sob os dedos. */
+    fun zoomAt(f: IntSize, focus: Offset, factor: Float, pan: Offset) {
+        val o = originOf(f)
+        val old = scale(f)
+        zoom = (zoom * factor).coerceIn(1f, 6f)
+        if (zoom <= 1.001f) { reset(); return }
+        val k = scale(f) / old
+        origin = clamp(f, focus - (focus - o) * k + pan)
+    }
+
+    fun panBy(f: IntSize, d: Offset) {
+        if (zoom > 1.001f) origin = clamp(f, originOf(f) + d)
+    }
+
+    fun reset() { zoom = 1f; origin = null }
+
+    fun toFrame(p: Offset, f: IntSize): Offset {
+        val o = originOf(f)
+        val s = scale(f)
+        return Offset(((p.x - o.x) / s).coerceIn(0f, f.width - 1f), ((p.y - o.y) / s).coerceIn(0f, f.height - 1f))
+    }
+
+    /** Com zoom, a imagem acompanha o cursor ([c] em pixels do PC) quando ele chega perto da borda. */
+    fun follow(f: IntSize, c: Offset, margin: Float) {
+        if (zoom <= 1.001f) return
+        val o = originOf(f)
+        val s = scale(f)
+        val sx = o.x + c.x * s
+        val sy = o.y + c.y * s
+        var dx = 0f
+        var dy = 0f
+        if (sx < margin) dx = margin - sx else if (sx > view.width - margin) dx = view.width - margin - sx
+        if (sy < margin) dy = margin - sy else if (sy > view.height - margin) dy = view.height - margin - sy
+        if (dx != 0f || dy != 0f) panBy(f, Offset(dx, dy))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSession, onPassword: (String) -> Unit, onExit: () -> Unit) {
+    val context = LocalContext.current
+    val settings = context.zeus.settings
+    val state by session.viewer.state.collectAsState()
+    val status by session.status.collectAsState()
+    var direct by remember { mutableStateOf(settings.remoteDirectTouch) }
+    var quality by remember { mutableStateOf(settings.remoteQuality) }
+    var toolbar by remember { mutableStateOf(true) }
+    var keysBar by remember { mutableStateOf(false) }
+    val mods = remember { mutableStateMapOf<Mods, ModState>() }
+    var keyboard by remember { mutableStateOf<KeyboardCaptureView?>(null) }
+    val viewport = remember { Viewport() }
+    val imeVisible = WindowInsets.isImeVisible
+    var netTick by remember { mutableIntStateOf(0) }
+
+    // Troca de rede no meio da sessão (Wi-Fi <-> dados móveis) reavalia a qualidade automática.
+    DisposableEffect(Unit) {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        val main = Handler(Looper.getMainLooper())
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) { main.post { netTick++ } }
+            override fun onLost(network: Network) { main.post { netTick++ } }
+        }
+        runCatching { cm?.registerDefaultNetworkCallback(cb) }
+        onDispose { runCatching { cm?.unregisterNetworkCallback(cb) } }
+    }
+
+    // Qualidade: Wi-Fi com imagem cheia; dados móveis um pouco menor; economia bem menor. O PC ainda
+    // baixa a qualidade sozinho enquanto a rede estiver congestionada.
+    LaunchedEffect(quality, session, netTick) {
+        val wanted = when {
+            quality == "high" -> ViewerMsg.Config(1920, 1920, 80, 30)
+            quality == "saver" -> ViewerMsg.Config(1280, 1280, 40, 12)
+            RemoteActivity.onMobileData(context) -> ViewerMsg.Config(1600, 1600, 55, 24)
+            else -> ViewerMsg.Config(1920, 1920, 70, 30)
+        }
+        if (wanted != session.viewer.config) session.viewer.config = wanted
+    }
+
+    fun send(m: ViewerMsg) = session.viewer.send(m)
+
+    fun tapMod(m: Mods) {
+        when (mods[m]) {
+            null -> mods[m] = ModState.ONCE
+            ModState.ONCE -> { mods[m] = ModState.LOCKED; send(ViewerMsg.Key(m.vk, true)) }
+            ModState.LOCKED -> { mods.remove(m); send(ViewerMsg.Key(m.vk, false)) }
+        }
+    }
+
+    fun clearOnce() = mods.filterValues { it == ModState.ONCE }.keys.toList().forEach { mods.remove(it) }
+
+    fun sendKey(vk: Int) {
+        val once = mods.filterValues { it == ModState.ONCE }.keys.toList()
+        once.forEach { send(ViewerMsg.Key(it.vk, true)) }
+        send(ViewerMsg.Key(vk, true))
+        send(ViewerMsg.Key(vk, false))
+        once.reversed().forEach { send(ViewerMsg.Key(it.vk, false)) }
+        clearOnce()
+    }
+
+    fun combo(vararg vks: Int) {
+        vks.forEach { send(ViewerMsg.Key(it, true)) }
+        vks.reversed().forEach { send(ViewerMsg.Key(it, false)) }
+        clearOnce()
+    }
+
+    /** Alt fica segurado: toque Tab para passar de janela e Alt para escolher. */
+    fun altTab() {
+        if (mods[Mods.ALT] != ModState.LOCKED) {
+            mods[Mods.ALT] = ModState.LOCKED
+            send(ViewerMsg.Key(Vk.MENU, true))
+        }
+        send(ViewerMsg.Key(Vk.TAB, true))
+        send(ViewerMsg.Key(Vk.TAB, false))
+    }
+
+    fun sendText(text: String) {
+        if (mods.isEmpty()) { send(ViewerMsg.Text(text)); return }
+        // Com Ctrl/Alt/Win marcados, letras e números viram atalhos (Ctrl+C, Win+R...).
+        for (c in text) {
+            val vk = when (c) {
+                in 'a'..'z' -> c.uppercaseChar().code
+                in 'A'..'Z', in '0'..'9' -> c.code
+                ' ' -> Vk.SPACE
+                else -> null
+            }
+            if (vk != null) sendKey(vk) else send(ViewerMsg.Text(c.toString()))
+        }
+    }
+
+    // Ao sair, solta no PC o que ficou preso.
+    DisposableEffect(session) {
+        onDispose { mods.filterValues { it == ModState.LOCKED }.keys.forEach { send(ViewerMsg.Key(it.vk, false)) } }
+    }
+
+    // Área de transferência do celular -> PC enquanto a tela está aberta.
+    DisposableEffect(session) {
+        val cm = context.getSystemService(ClipboardManager::class.java)
+        val listener = ClipboardManager.OnPrimaryClipChangedListener {
+            val text = runCatching { cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString() }.getOrNull()
+            if (!text.isNullOrEmpty() && text != session.clipboardFromHost) send(ViewerMsg.Clipboard(text))
+        }
+        cm?.addPrimaryClipChangedListener(listener)
+        onDispose { cm?.removePrimaryClipChangedListener(listener) }
+    }
+
+    val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        val hostId = session.viewer.hostId ?: return@rememberLauncherForActivityResult
+        val peer = Peer(hostId, activity.peerName, Platforms.WINDOWS, activity.host, activity.port)
+        Thread {
+            runCatching {
+                val prepared = SendPreparer.fromUris(context, uris)
+                if (prepared.sources.isEmpty()) prepared.cleanup() else context.zeus.node.send(peer, prepared.sources) { prepared.cleanup() }
+            }
+        }.start()
+        Toast.makeText(context, "Enviando para ${activity.peerName}…", Toast.LENGTH_SHORT).show()
+    }
+
+    val connected = state is RemoteViewer.State.Connected
+    Box(Modifier.fillMaxSize().imePadding()) {
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                RemoteView(session, direct, viewport)
+                AndroidView(
+                    factory = { ctx -> KeyboardCaptureView(ctx, onText = { sendText(it) }, onKey = { sendKey(it) }).also { keyboard = it } },
+                    modifier = Modifier.size(1.dp),
+                )
+                val st = state
+                when {
+                    st is RemoteViewer.State.Failed -> FailedPanel(st, activity.peerName, onPassword, onRetry = { activity.reconnect() }, onExit = onExit)
+                    st !is RemoteViewer.State.Connected -> ConnectingPanel(st, activity.peerName)
+                    status != null -> Text(
+                        status!!.message, color = Color.White, textAlign = TextAlign.Center,
+                        modifier = Modifier.align(Alignment.Center).padding(24.dp).background(Color(0xCC000000), RoundedCornerShape(12.dp)).padding(16.dp),
+                    )
+                }
+            }
+            if (connected && (keysBar || imeVisible)) {
+                KeysBar(
+                    mods = mods,
+                    onMod = { tapMod(it) },
+                    onKey = { sendKey(it) },
+                    onCombo = { combo(*it) },
+                    onAltTab = { altTab() },
+                    onClose = { keysBar = false; keyboard?.hide() },
+                )
+            }
+        }
+
+        if (toolbar) {
+            Toolbar(
+                session = session, direct = direct, quality = quality, zoomed = viewport.zoom > 1.01f,
+                onDirect = { direct = it; settings.remoteDirectTouch = it },
+                onQuality = { quality = it; settings.remoteQuality = it },
+                onKeyboard = { if (imeVisible) keyboard?.hide() else { keyboard?.show(); keysBar = true } },
+                onKeys = { keysBar = !keysBar },
+                onFit = { viewport.reset() },
+                onPaste = {
+                    val text = runCatching { context.getSystemService(ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString() }.getOrNull()
+                    if (text.isNullOrEmpty()) Toast.makeText(context, "Nada copiado no celular", Toast.LENGTH_SHORT).show() else send(ViewerMsg.Text(text))
+                },
+                onSendFiles = { pickFiles.launch(arrayOf("*/*")) },
+                onCombo = { combo(*it) },
+                onHide = { toolbar = false },
+                onExit = onExit,
+            )
+        } else {
+            Text(
+                "☰", color = Color.White, fontSize = 20.sp,
+                modifier = Modifier.align(Alignment.TopEnd).systemBarsPadding().padding(8.dp)
+                    .clip(RoundedCornerShape(10.dp)).background(Color(0xAA151B2E))
+                    .clickable { toolbar = true }.padding(horizontal = 14.dp, vertical = 6.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Toolbar(
+    session: AndroidViewerSession,
+    direct: Boolean,
+    quality: String,
+    zoomed: Boolean,
+    onDirect: (Boolean) -> Unit,
+    onQuality: (String) -> Unit,
+    onKeyboard: () -> Unit,
+    onKeys: () -> Unit,
+    onFit: () -> Unit,
+    onPaste: () -> Unit,
+    onSendFiles: () -> Unit,
+    onCombo: (IntArray) -> Unit,
+    onHide: () -> Unit,
+    onExit: () -> Unit,
+) {
+    val info by session.info.collectAsState()
+    val rtt by session.viewer.rtt.collectAsState()
+    val bps by session.bytesPerSecond.collectAsState()
+    var more by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().systemBarsPadding().background(Color(0xE6151B2E)).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TextButton(onClick = onExit) { Text("Sair", color = Bad) }
+        TextButton(onClick = { onDirect(!direct) }) { Text(if (direct) "Toque" else "Touchpad", color = Color.White) }
+        TextButton(onClick = onKeyboard) { Text("Teclado", color = Color.White) }
+        if (zoomed) TextButton(onClick = onFit) { Text("Ajustar", color = Color.White) }
+        Spacer(Modifier.weight(1f))
+        Text(
+            buildString { if (rtt >= 0) append("${rtt} ms · "); append(Format.speed(bps.toDouble())) },
+            color = Muted, fontSize = 11.sp,
+        )
+        Box {
+            TextButton(onClick = { more = true }) { Text("Mais", color = Gold) }
+            DropdownMenu(more, onDismissRequest = { more = false }) {
+                DropdownMenuItem(text = { Text("Teclas e atalhos (Ctrl, Alt, F1…)") }, onClick = { more = false; onKeys() })
+                DropdownMenuItem(text = { Text("Colar o texto copiado no celular") }, onClick = { more = false; onPaste() })
+                DropdownMenuItem(text = { Text("Enviar arquivos para o PC") }, onClick = { more = false; onSendFiles() })
+                DropdownMenuItem(text = { Text("Gerenciador de Tarefas") }, onClick = { more = false; onCombo(intArrayOf(Vk.CONTROL, Vk.SHIFT, Vk.ESCAPE)) })
+                DropdownMenuItem(text = { Text("Menu Iniciar") }, onClick = { more = false; onCombo(intArrayOf(Vk.LWIN)) })
+                val screens = info?.screens.orEmpty()
+                if (screens.size > 1) screens.forEach { s ->
+                    DropdownMenuItem(text = { Text("Ver ${s.name}" + if (s.index == info?.current) " ✓" else "") }, onClick = { more = false; session.viewer.send(ViewerMsg.SelectScreen(s.index)) })
+                }
+                listOf("auto" to "Qualidade automática", "high" to "Melhor qualidade", "saver" to "Economia de dados").forEach { (k, label) ->
+                    DropdownMenuItem(text = { Text(label + if (quality == k) " ✓" else "") }, onClick = { more = false; onQuality(k) })
+                }
+                DropdownMenuItem(text = { Text("Esconder esta barra") }, onClick = { more = false; onHide() })
+            }
+        }
+    }
+}
+
+private val shortcuts: List<Pair<String, IntArray>> = listOf(
+    "Copiar" to intArrayOf(Vk.CONTROL, 'C'.code),
+    "Colar" to intArrayOf(Vk.CONTROL, 'V'.code),
+    "Recortar" to intArrayOf(Vk.CONTROL, 'X'.code),
+    "Desfazer" to intArrayOf(Vk.CONTROL, 'Z'.code),
+    "Refazer" to intArrayOf(Vk.CONTROL, 'Y'.code),
+    "Selec. tudo" to intArrayOf(Vk.CONTROL, 'A'.code),
+    "Salvar" to intArrayOf(Vk.CONTROL, 'S'.code),
+    "Localizar" to intArrayOf(Vk.CONTROL, 'F'.code),
+    "Fechar janela" to intArrayOf(Vk.MENU, Vk.F1 + 3),
+    "Área de trabalho" to intArrayOf(Vk.LWIN, 'D'.code),
+    "Explorador" to intArrayOf(Vk.LWIN, 'E'.code),
+    "Executar" to intArrayOf(Vk.LWIN, 'R'.code),
+    "Recorte de tela" to intArrayOf(Vk.LWIN, Vk.SHIFT, 'S'.code),
+    "Gerenciador" to intArrayOf(Vk.CONTROL, Vk.SHIFT, Vk.ESCAPE),
+    "Nova aba" to intArrayOf(Vk.CONTROL, 'T'.code),
+    "Fechar aba" to intArrayOf(Vk.CONTROL, 'W'.code),
+    "Zoom +" to intArrayOf(Vk.CONTROL, 0xBB),
+    "Zoom −" to intArrayOf(Vk.CONTROL, 0xBD),
+    "Mudo" to intArrayOf(Vk.VOLUME_MUTE),
+    "Vol −" to intArrayOf(Vk.VOLUME_DOWN),
+    "Vol +" to intArrayOf(Vk.VOLUME_UP),
+)
+
+private val keys: List<Pair<String, Int>> = listOf(
+    "Esc" to Vk.ESCAPE, "Tab" to Vk.TAB, "Enter" to Vk.RETURN, "⌫" to Vk.BACK, "Del" to Vk.DELETE,
+    "←" to Vk.LEFT, "↑" to Vk.UP, "↓" to Vk.DOWN, "→" to Vk.RIGHT,
+    "Home" to Vk.HOME, "End" to Vk.END, "PgUp" to Vk.PRIOR, "PgDn" to Vk.NEXT, "Ins" to Vk.INSERT, "PrtSc" to Vk.SNAPSHOT,
+) + (1..12).map { "F$it" to Vk.F1 + it - 1 }
+
+/**
+ * Barra de teclas em duas linhas: modificadores e teclas especiais em cima, atalhos embaixo.
+ * Ctrl/Alt/Shift/Win: um toque vale para a próxima tecla, dois toques prendem (segurado no PC).
+ */
+@Composable
+private fun KeysBar(
+    mods: Map<Mods, ModState>,
+    onMod: (Mods) -> Unit,
+    onKey: (Int) -> Unit,
+    onCombo: (IntArray) -> Unit,
+    onAltTab: () -> Unit,
+    onClose: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().background(Color(0xFF151B2E)).padding(vertical = 3.dp)) {
+        if (mods.isNotEmpty()) {
+            val locked = mods.filterValues { it == ModState.LOCKED }.keys.joinToString("+") { it.label }
+            val once = mods.filterValues { it == ModState.ONCE }.keys.joinToString("+") { it.label }
+            Text(
+                listOfNotNull(
+                    once.takeIf { it.isNotEmpty() }?.let { "$it na próxima tecla (toque de novo para prender)" },
+                    locked.takeIf { it.isNotEmpty() }?.let { "$it preso (toque para soltar)" },
+                ).joinToString(" · "),
+                color = Gold, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+        }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Mods.entries.forEach { m -> KeyChip(m.label, mods[m]) { onMod(m) } }
+            Spacer(Modifier.width(6.dp))
+            keys.forEach { (label, vk) -> KeyChip(label) { onKey(vk) } }
+        }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            KeyChip("✕") { onClose() }
+            KeyChip("Alt+Tab") { onAltTab() }
+            shortcuts.forEach { (label, vks) -> KeyChip(label) { onCombo(vks) } }
+        }
+    }
+}
+
+@Composable
+private fun KeyChip(label: String, state: ModState? = null, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(8.dp)
+    val bg = when (state) { ModState.LOCKED -> Gold; ModState.ONCE -> Color(0xFF3A3220); null -> Color(0xFF232B45) }
+    val fg = when (state) { ModState.LOCKED -> Color.Black; ModState.ONCE -> Gold; null -> Color.White }
+    Text(
+        label, color = fg, fontSize = 13.sp,
+        modifier = Modifier.clip(shape).background(bg)
+            .then(if (state == ModState.ONCE) Modifier.border(1.dp, Gold, shape) else Modifier)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 8.dp),
+    )
+}
+
+private fun centroid(ps: List<PointerInputChange>) =
+    Offset(ps.map { it.position.x }.average().toFloat(), ps.map { it.position.y }.average().toFloat())
+
+private fun span(ps: List<PointerInputChange>) =
+    hypot(ps[0].position.x - ps[1].position.x, ps[0].position.y - ps[1].position.y)
+
+/**
+ * A imagem do PC com os gestos.
+ * Touchpad: arrastar move o cursor, toque = clique, dois dedos tocando = botão direito, três = meio,
+ * toque e depois arrastar = arrastar segurando, segurar = botão direito.
+ * Toque direto: toca onde clica, segurar = botão direito, arrastar = arrastar segurando.
+ * Nos dois: pinça = zoom no ponto dos dedos (arrastando os dois dedos junto move a imagem);
+ * dois dedos arrastando = rolar, com inércia (no toque direto com zoom, move a imagem).
+ */
+@Composable
+private fun RemoteView(session: AndroidViewerSession, direct: Boolean, vp: Viewport) {
+    val version by session.frameVersion.collectAsState()
+    val hostCursor by session.cursor.collectAsState()
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current.density
+    // Cursor local (pixels da imagem do PC), para o touchpad responder sem esperar a rede.
+    var cursor by remember { mutableStateOf(Offset(-1f, -1f)) }
+    var touching by remember { mutableStateOf(false) }
+    var lastTapUp by remember { mutableLongStateOf(0L) }
+    val wheelAcc = remember { FloatArray(2) }
+
+    LaunchedEffect(hostCursor) {
+        val c = hostCursor ?: return@LaunchedEffect
+        if (!touching || cursor.x < 0) cursor = Offset(c.x.toFloat(), c.y.toFloat())
+    }
+
+    fun frameSize(): IntSize? = session.frame?.let { IntSize(it.width, it.height) }
+    fun moveTo(p: Offset) {
+        cursor = p
+        session.viewer.send(ViewerMsg.MouseMove(p.x.toInt(), p.y.toInt()))
+    }
+    fun click(button: Int) {
+        session.viewer.send(ViewerMsg.MouseButton(button, true))
+        session.viewer.send(ViewerMsg.MouseButton(button, false))
+    }
+    /** Rolagem natural: 40 dp de dedo = um "dente" da roda (120). */
+    fun scrollBy(d: Offset) {
+        wheelAcc[0] += -d.x / density * 3f
+        wheelAcc[1] += d.y / density * 3f
+        val wx = wheelAcc[0].toInt().takeIf { abs(it) >= 20 } ?: 0
+        val wy = wheelAcc[1].toInt().takeIf { abs(it) >= 20 } ?: 0
+        if (wx != 0 || wy != 0) {
+            session.viewer.send(ViewerMsg.Wheel(wx, wy))
+            wheelAcc[0] -= wx
+            wheelAcc[1] -= wy
+        }
+    }
+
+    Canvas(
+        Modifier.fillMaxSize().onSizeChanged { vp.view = it }.pointerInput(direct) { gestures(direct, vp, haptic, density, ::frameSize, ::moveTo, ::click, { b, down -> session.viewer.send(ViewerMsg.MouseButton(b, down)) }, ::scrollBy, { cursor }, { touching = it }, { lastTapUp }, { lastTapUp = it }) },
+    ) {
+        @Suppress("UNUSED_EXPRESSION") version
+        val img = session.frameImage ?: return@Canvas
+        val f = IntSize(img.width, img.height)
+        val s = vp.scale(f)
+        val o = vp.originOf(f)
+        drawImage(
+            img,
+            srcOffset = IntOffset.Zero, srcSize = f,
+            dstOffset = IntOffset(o.x.toInt(), o.y.toInt()),
+            dstSize = IntSize((f.width * s).toInt().coerceAtLeast(1), (f.height * s).toInt().coerceAtLeast(1)),
+            filterQuality = if (s < 1f) FilterQuality.Medium else FilterQuality.Low,
+        )
+        // Cursor do PC (no touchpad, a posição local, para responder na hora), com contorno para aparecer em qualquer fundo.
+        val c = if (!direct && cursor.x >= 0) cursor else hostCursor?.let { Offset(it.x.toFloat(), it.y.toFloat()) }
+        if (c != null && (!direct || hostCursor?.visible != false)) {
+            val k = 22.dp.toPx() / 30f
+            translate(o.x + c.x * s, o.y + c.y * s) {
+                if (hostCursor?.shape == RemoteProtocol.CURSOR_TEXT) {
+                    val h = 11f * k
+                    val w = 4f * k
+                    for ((color, width) in listOf(Color.Black to 4.5f * k, Color.White to 2f * k)) {
+                        drawLine(color, Offset(0f, -h), Offset(0f, h), width, StrokeCap.Round)
+                        drawLine(color, Offset(-w, -h), Offset(w, -h), width, StrokeCap.Round)
+                        drawLine(color, Offset(-w, h), Offset(w, h), width, StrokeCap.Round)
+                    }
+                } else {
+                    scale(k, pivot = Offset.Zero) {
+                        val arrow = Path().apply {
+                            moveTo(0f, 0f); lineTo(0f, 26f); lineTo(7f, 19f); lineTo(12f, 30f); lineTo(16f, 28f); lineTo(11f, 18f); lineTo(20f, 18f); close()
+                        }
+                        drawPath(arrow, Color.Black, style = Stroke(4f))
+                        drawPath(arrow, Color.White)
+                        drawPath(arrow, Color.Black, style = Stroke(1.5f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+private suspend fun PointerInputScope.gestures(
+    direct: Boolean,
+    vp: Viewport,
+    haptic: androidx.compose.ui.hapticfeedback.HapticFeedback,
+    density: Float,
+    frameSize: () -> IntSize?,
+    moveTo: (Offset) -> Unit,
+    click: (Int) -> Unit,
+    button: (Int, Boolean) -> Unit,
+    scrollBy: (Offset) -> Unit,
+    cursor: () -> Offset,
+    setTouching: (Boolean) -> Unit,
+    lastTapUp: () -> Long,
+    setLastTapUp: (Long) -> Unit,
+) = coroutineScope {
+    val slop = viewConfiguration.touchSlop
+    var fling: Job? = null
+    awaitPointerEventScope {
+        while (true) {
+            var ev = awaitPointerEvent()
+            val first = ev.changes.firstOrNull { it.pressed && !it.previousPressed } ?: continue
+            fling?.cancel()
+            val f = frameSize() ?: continue
+            setTouching(true)
+            val downAt = first.uptimeMillis
+            val start = first.position
+            var moved = false
+            var maxFingers = 1
+            var longDone = false
+            var dragging = false
+            // Dois dedos: 0 = ainda decidindo, 1 = pinça (zoom), 2 = rolar, 3 = mover a imagem.
+            var mode = 0
+            var startSpan = 0f
+            var startCentroid = Offset.Zero
+            var lastSpan = 0f
+            var lastCentroid = Offset.Zero
+            val tracker = VelocityTracker()
+            val tapThenDrag = !direct && downAt - lastTapUp() < 300
+            if (direct) moveTo(vp.toFrame(start, f))
+
+            while (true) {
+                val next = withTimeoutOrNull(50) { awaitPointerEvent() }
+                if (next == null) {
+                    // Segurar sem mexer = botão direito.
+                    if (!moved && !longDone && maxFingers == 1 && SystemClock.uptimeMillis() - downAt > 500) {
+                        longDone = true
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        click(RemoteProtocol.BTN_RIGHT)
+                    }
+                    continue
+                }
+                ev = next
+                val pressed = ev.changes.filter { it.pressed }
+                if (pressed.isEmpty()) break
+                if (pressed.size > maxFingers) {
+                    maxFingers = pressed.size
+                    if (pressed.size >= 2) {
+                        startSpan = span(pressed); lastSpan = startSpan
+                        startCentroid = centroid(pressed); lastCentroid = startCentroid
+                        tracker.resetTracking()
+                        mode = 0
+                    }
+                }
+                if (maxFingers == 1) {
+                    val c = pressed[0]
+                    val d = c.positionChange()
+                    if (!moved && (c.position - start).getDistance() > slop) moved = true
+                    if (moved && !longDone) {
+                        if (direct) {
+                            if (!dragging) {
+                                dragging = true
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                button(RemoteProtocol.BTN_LEFT, true)
+                            }
+                            moveTo(vp.toFrame(c.position, f))
+                        } else {
+                            if (tapThenDrag && !dragging) {
+                                dragging = true
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                button(RemoteProtocol.BTN_LEFT, true)
+                            }
+                            // Touchpad: mais rápido nos movimentos rápidos, preciso nos lentos.
+                            val v = d.getDistance() / density
+                            val speed = 1.2f + min(2.5f, v / 6f)
+                            val s = vp.scale(f)
+                            val cur = cursor()
+                            val p = Offset(
+                                (cur.x + d.x * speed / s).coerceIn(0f, f.width - 1f),
+                                (cur.y + d.y * speed / s).coerceIn(0f, f.height - 1f),
+                            )
+                            moveTo(p)
+                            vp.follow(f, p, 48f * density)
+                        }
+                    }
+                } else if (pressed.size >= 2) {
+                    val c = centroid(pressed)
+                    val sp = span(pressed)
+                    if (mode == 0) {
+                        if (abs(sp - startSpan) > slop * 1.5f) mode = 1
+                        else if ((c - startCentroid).getDistance() > slop) mode = if (direct && vp.zoom > 1.01f) 3 else 2
+                        if (mode != 0) moved = true
+                    }
+                    when (mode) {
+                        1 -> if (lastSpan > 1f) vp.zoomAt(f, c, sp / lastSpan, c - lastCentroid)
+                        2 -> { scrollBy(c - lastCentroid); tracker.addPosition(ev.changes.first().uptimeMillis, c) }
+                        3 -> vp.panBy(f, c - lastCentroid)
+                    }
+                    lastCentroid = c
+                    lastSpan = sp
+                }
+                ev.changes.forEach { it.consume() }
+            }
+
+            // Dedos levantaram.
+            if (dragging) button(RemoteProtocol.BTN_LEFT, false)
+            else if (!moved && !longDone) {
+                when (maxFingers) {
+                    1 -> { click(RemoteProtocol.BTN_LEFT); setLastTapUp(SystemClock.uptimeMillis()) }
+                    2 -> click(RemoteProtocol.BTN_RIGHT)
+                    else -> click(RemoteProtocol.BTN_MIDDLE)
+                }
+            }
+            if (mode == 2) {
+                // Inércia: a rolagem continua e vai parando, como no celular.
+                val v = tracker.calculateVelocity()
+                if (hypot(v.x, v.y) > 500f) {
+                    fling = launch {
+                        var vx = v.x
+                        var vy = v.y
+                        while (abs(vx) + abs(vy) > 80f) {
+                            delay(16)
+                            scrollBy(Offset(vx * 0.016f, vy * 0.016f))
+                            vx *= 0.93f
+                            vy *= 0.93f
+                        }
+                    }
+                }
+            }
+            setTouching(false)
+        }
+    }
+}

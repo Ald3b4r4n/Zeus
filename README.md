@@ -84,12 +84,17 @@ O Zeus 2.0 mostra a tela do PC no celular (ou em outro PC) e deixa você usar mo
 | Modo touchpad (padrão) | Toque direto |
 |---|---|
 | Arrastar um dedo move o cursor | Tocar clica onde você tocou |
-| Toque = clique; dois dedos tocando = botão direito | Segurar = botão direito |
-| Toque e depois arraste = arrastar segurando | Arrastar = arrastar segurando |
-| Dois dedos arrastando = rolar | Dois dedos = rolar (com zoom, move a imagem) |
-| Pinça = zoom (a imagem acompanha o cursor) | Pinça = zoom |
+| Toque = clique; dois dedos tocando = botão direito; três = botão do meio | Segurar = botão direito |
+| Segurar = botão direito | Arrastar = arrastar segurando |
+| Toque e depois arraste = arrastar segurando | Dois dedos = rolar (com zoom, move a imagem) |
+| Dois dedos arrastando = rolar, com inércia | |
+| **Pinça = zoom no ponto dos dedos** (mover os dois dedos durante a pinça arrasta a imagem; a imagem acompanha o cursor) | Pinça = zoom no ponto dos dedos |
 
-Em **Teclado** abre o teclado do celular (acentos saem certos). Em **Mais**: teclas especiais (Ctrl, Alt, Shift e Win ficam “presos” até a próxima tecla, para fazer Ctrl+C, Win+R…; Esc, Tab, setas, F1–F12), colar no PC o texto copiado no celular, enviar arquivos para o PC, Gerenciador de Tarefas, Menu Iniciar, escolher o monitor e a qualidade. O que você copia no PC vai para a área de transferência do celular, e vice-versa.
+**Ajustar** (na barra de cima) volta o zoom ao normal. Em **Teclado** abre o teclado do celular (acentos saem certos) junto com a **barra de teclas**:
+- Linha de cima: **Ctrl, Alt, Shift, Win** (um toque vale para a próxima tecla, para fazer Ctrl+C, Win+R…; dois toques prendem a tecla até você tocar de novo), Esc, Tab, Enter, ⌫, Del, setas, Home/End, PgUp/PgDn, Ins, PrtSc, F1–F12.
+- Linha de baixo: atalhos prontos (copiar, colar, recortar, desfazer, refazer, selecionar tudo, salvar, localizar, **Alt+Tab**, fechar janela, área de trabalho, Explorador, Executar, recorte de tela, Gerenciador de Tarefas, abas, zoom e volume). No Alt+Tab o Alt fica preso: toque **Tab** para passar de janela e **Alt** para escolher.
+
+Em **Mais**: colar no PC o texto copiado no celular, enviar arquivos para o PC, Gerenciador de Tarefas, Menu Iniciar, escolher o monitor e a qualidade. O que você copia no PC vai para a área de transferência do celular, e vice-versa. Ctrl+Alt+Del não pode ser enviado por nenhum app (o Windows reserva essa combinação); use o Gerenciador de Tarefas.
 
 **Fora de casa (4G/5G ou outra rede): Tailscale**
 
@@ -98,7 +103,9 @@ O Zeus funciona na rede local. Para acessar de qualquer lugar, use o **[Tailscal
 2. Pronto. O Zeus do PC lê a lista de aparelhos do Tailscale e os chama, então o PC aparece no celular com “via Tailscale” mesmo fora de casa. Se não aparecer, use **Adicionar pelo IP** com o IP `100.x.y.z` do PC, que aparece no app do Tailscale e em **Acesso remoto** no Zeus do PC.
 3. No Android, para a VPN não cair: *Configurações → Apps → Tailscale → Economia de bateria → Sem restrições*.
 
-Nos dados móveis o Zeus usa **economia de dados** sozinho (imagem menor e menos quadros, em torno de 0,5 a 1,5 GB por hora de uso). Dá para trocar em **Mais → qualidade**.
+Nos dados móveis a qualidade automática usa imagem um pouco menor (1600 px, até 24 quadros/s); com a tela parada quase nada é enviado. O PC mede o atraso e a banda da conexão e, se a rede congestionar, baixa a qualidade sozinho até ela desafogar. Para gastar bem menos dados, use **Mais → Economia de dados**.
+
+**Conexão direta**: se o app do Tailscale mostrar a conexão “relay” (passando pelo servidor deles), a imagem funciona, mas com mais atraso. Ligar o **UPnP** no roteador de casa costuma permitir a conexão direta com o celular no 4G/5G.
 
 **Limites**: o Zeus não vê nem controla a **tela de bloqueio** do Windows, as janelas de **UAC** (“Deseja permitir que este app faça alterações?”) nem programas abertos **como administrador**. Isso exige um serviço do sistema e fica para uma versão futura. Acessar o **celular** a partir do PC também.
 

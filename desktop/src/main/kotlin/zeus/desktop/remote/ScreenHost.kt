@@ -9,6 +9,7 @@ import org.jetbrains.skia.ImageInfo
 import org.jetbrains.skia.Rect
 import org.jetbrains.skia.SamplingMode
 import org.jetbrains.skia.Surface
+import zeus.core.remote.FrameFlow
 import zeus.core.remote.HostMsg
 import zeus.core.remote.ImageRect
 import zeus.core.remote.RemoteHostBackend
@@ -30,15 +31,16 @@ import kotlin.math.roundToInt
  * Transmite a tela do PC e aplica o mouse e o teclado de quem está acessando.
  *
  * Imagem: captura por GDI, compara em blocos de [TILE] px com o último quadro enviado e manda só os
- * retângulos que mudaram, em JPEG. No máximo [MAX_IN_FLIGHT] quadros sem confirmação: em rede lenta
- * os quadros intermediários são pulados em vez de acumular atraso. Com a tela parada, os blocos
- * enviados em qualidade baixa são reenviados nítidos.
+ * retângulos que mudaram, em JPEG. Quantos quadros ficam sem confirmação depende da rede ([FrameFlow]):
+ * em rede lenta os quadros intermediários são pulados em vez de acumular atraso, e a qualidade do JPEG
+ * baixa enquanto a rede estiver congestionada. Com a tela parada, os blocos enviados em qualidade baixa
+ * são reenviados nítidos.
  */
 class ScreenHost(private val session: RemoteHostSession) : RemoteHostBackend {
     companion object {
         const val TILE = 64
-        const val MAX_IN_FLIGHT = 2
         const val SHARP_QUALITY = 92
+        const val MIN_QUALITY = 25
     }
 
     @Volatile private var config = ViewerMsg.Config(1920, 1080, 70, 30)
@@ -50,8 +52,8 @@ class ScreenHost(private val session: RemoteHostSession) : RemoteHostBackend {
     @Volatile private var lastInputAt = 0L
     @Volatile private var frameW = 1
     @Volatile private var frameH = 1
-    private val acked = AtomicInteger(0)
     private val sent = AtomicInteger(0)
+    private val flow = FrameFlow()
     @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
     private val wakeLock = Object()
     private val heldKeys = ConcurrentHashMap.newKeySet<Int>()
@@ -90,7 +92,7 @@ class ScreenHost(private val session: RemoteHostSession) : RemoteHostBackend {
                 sendInfo = true
                 wake()
             }
-            is ViewerMsg.Ack -> { acked.accumulateAndGet(msg.seq) { a, b -> maxOf(a, b) }; wake() }
+            is ViewerMsg.Ack -> { flow.onAck(msg.seq); wake() }
             is ViewerMsg.MouseMove -> {
                 val s = screen
                 val x = s.x + (msg.x.toLong() * s.width / frameW).toInt().coerceIn(0, s.width - 1)
@@ -155,13 +157,23 @@ class ScreenHost(private val session: RemoteHostSession) : RemoteHostBackend {
         var lastChange = System.currentTimeMillis()
         var secure = false
         var scaler: Scaler? = null
+        // Qualidade ajustada à rede: cai quando a fila cresce, volta quando esvazia.
+        var adaptive = config.quality
+        var adaptiveFor = config
+        var lastAdjust = 0L
         try {
             while (running && session.isOpen) {
-                // Controle de fluxo: espera o visualizador confirmar os quadros anteriores.
-                if (sent.get() - acked.get() >= MAX_IN_FLIGHT) { sleep(100); continue }
+                // Controle de fluxo: espera o visualizador confirmar quadros se a rede não escoa mais.
+                if (!flow.canSend()) { sleep(50); continue }
 
                 val now = System.currentTimeMillis()
                 val cfg = config
+                if (cfg !== adaptiveFor) { adaptiveFor = cfg; adaptive = cfg.quality }
+                if (now - lastAdjust > 400 && flow.congested() && adaptive > MIN_QUALITY) {
+                    adaptive = maxOf(MIN_QUALITY, adaptive - 8); lastAdjust = now
+                } else if (now - lastAdjust > 1500 && flow.relaxed() && adaptive < cfg.quality) {
+                    adaptive = minOf(cfg.quality, adaptive + 5); lastAdjust = now
+                }
                 val interval = 1000L / cfg.fps
                 val idle = now - lastChange > 2_000 && now - lastInputAt > 2_000
                 val wait = lastCapture + (if (idle) maxOf(interval, 120L) else interval) - now
@@ -217,7 +229,7 @@ class ScreenHost(private val session: RemoteHostSession) : RemoteHostBackend {
                 forceFull = false
                 val count = if (full) { dirty.fill(true); dirty.size } else diff(prev, cur, fw, fh, cols, rows, dirty)
 
-                var quality = cfg.quality
+                var quality = minOf(cfg.quality, adaptive)
                 if (count == 0) {
                     // Tela parada: deixa nítido o que foi enviado com qualidade baixa.
                     if (quality < SHARP_QUALITY && System.currentTimeMillis() - lastChange > 700 && blurry.any { it }) {
@@ -235,6 +247,7 @@ class ScreenHost(private val session: RemoteHostSession) : RemoteHostBackend {
                 val regions = if (count > dirty.size * 6 / 10) listOf(Rgn(0, 0, fw, fh)) else merge(dirty, cols, rows, fw, fh)
                 val rects = regions.map { r -> ImageRect(r.x, r.y, r.w, r.h, RemoteProtocol.IMG_JPEG, encode(cur, fw, r, quality)) }
                 val seq = sent.incrementAndGet()
+                flow.onSent(seq, rects.sumOf { it.data.size })
                 session.send(HostMsg.Frame(seq, fw, fh, rects))
                 val t = prev; prev = cur; cur = t
                 prevValid = true
