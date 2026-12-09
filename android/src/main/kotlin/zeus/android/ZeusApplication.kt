@@ -163,6 +163,16 @@ class AndroidSettings(context: Context) : NodeSettings {
         get() = prefs.getBoolean("remoteDirectTouch", false)
         set(v) = edit { putBoolean("remoteDirectTouch", v) }
 
+    /** Acesso remoto: os botões de volume do celular mudam o volume do PC. */
+    var remoteVolumeKeys: Boolean
+        get() = prefs.getBoolean("remoteVolumeKeys", false)
+        set(v) = edit { putBoolean("remoteVolumeKeys", v) }
+
+    /** Já mostrou a dica de que o Voltar do celular volta no PC. */
+    var remoteBackHintShown: Boolean
+        get() = prefs.getBoolean("remoteBackHint", false)
+        set(v) = edit { putBoolean("remoteBackHint", v) }
+
     /** Qualidade do acesso remoto: "auto", "high" ou "saver". */
     var remoteQuality: String
         get() = prefs.getString("remoteQuality", "auto") ?: "auto"

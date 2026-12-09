@@ -121,7 +121,19 @@ class ScreenHost(private val session: RemoteHostSession) : RemoteHostBackend {
                 wake()
             }
             ViewerMsg.Refresh -> { forceFull = true; wake() }
+            is ViewerMsg.Action -> systemAction(msg.code)
             else -> Unit
+        }
+    }
+
+    /** Bloquear, reiniciar, desligar ou sair da conta, pedido por quem está acessando. */
+    private fun systemAction(code: Int) {
+        val note = "Pedido pelo acesso remoto do Zeus"
+        when (code) {
+            RemoteProtocol.ACTION_LOCK -> runCatching { com.sun.jna.platform.win32.User32.INSTANCE.LockWorkStation() }
+            RemoteProtocol.ACTION_RESTART -> runCatching { ProcessBuilder("shutdown", "/r", "/t", "5", "/c", note).start() }
+            RemoteProtocol.ACTION_SHUTDOWN -> runCatching { ProcessBuilder("shutdown", "/s", "/t", "5", "/c", note).start() }
+            RemoteProtocol.ACTION_SIGN_OUT -> runCatching { ProcessBuilder("shutdown", "/l").start() }
         }
     }
 

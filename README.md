@@ -90,7 +90,12 @@ O Zeus 2.0 mostra a tela do PC no celular (ou em outro PC) e deixa você usar mo
 | Dois dedos arrastando = rolar, com inércia | |
 | **Pinça = zoom no ponto dos dedos** (mover os dois dedos durante a pinça arrasta a imagem; a imagem acompanha o cursor) | Pinça = zoom no ponto dos dedos |
 
-**Ajustar** (na barra de cima) volta o zoom ao normal. Em **Teclado** abre o teclado do celular (acentos saem certos) junto com a **barra de teclas**:
+**Barra de cima**: ✕ **Sair**, ← **Voltar** (pasta ou página anterior no PC; o botão/gesto Voltar do próprio celular faz o mesmo), ⌨ **Teclado**, 🖱 **Mouse**, ⚡ **Atalhos**, ⤢ **Ajustar** (volta o zoom ao normal) e ⋮ **Mais**.
+- **Mouse**: botões Esquerdo, Meio e Direito que ficam apertados enquanto o dedo está neles (segure Esquerdo e arraste na tela para arrastar), rolagem ▲▼, clique duplo e “próximo toque = botão direito”.
+- **Atalhos**: mais de 50 atalhos por categoria (pastas, edição, janelas, navegador, sistema, mídia) e **Energia**: bloquear, reiniciar, desligar ou sair da conta do PC, com confirmação. Também tem **Digitar texto**: escreva ou dite no celular e mande de uma vez.
+- **Mais**: modo touchpad ou toque direto, colar o texto copiado no celular, enviar arquivos, monitor, qualidade e “volume do celular controla o PC”.
+
+ Em **Teclado** abre o teclado do celular (acentos saem certos) junto com a **barra de teclas**:
 - Linha de cima: **Ctrl, Alt, Shift, Win** (um toque vale para a próxima tecla, para fazer Ctrl+C, Win+R…; dois toques prendem a tecla até você tocar de novo), Esc, Tab, Enter, ⌫, Del, setas, Home/End, PgUp/PgDn, Ins, PrtSc, F1–F12.
 - Linha de baixo: atalhos prontos (copiar, colar, recortar, desfazer, refazer, selecionar tudo, salvar, localizar, **Alt+Tab**, fechar janela, área de trabalho, Explorador, Executar, recorte de tela, Gerenciador de Tarefas, abas, zoom e volume). No Alt+Tab o Alt fica preso: toque **Tab** para passar de janela e **Alt** para escolher.
 

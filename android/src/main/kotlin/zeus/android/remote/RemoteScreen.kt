@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -19,6 +20,10 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -30,7 +35,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -162,6 +173,109 @@ internal class Viewport {
     }
 }
 
+private enum class Panel { NONE, MOUSE, SHORTCUTS }
+
+/** Atalho de teclado; [altTab] = Alt preso + Tab (troca de janela com vários toques). */
+private class Shortcut(val label: String, vararg val vks: Int, val altTab: Boolean = false)
+
+private val ALT_TAB = Shortcut("Alt+Tab (trocar janela)", altTab = true)
+
+private val catalog: List<Pair<String, List<Shortcut>>> = listOf(
+    "Navegar (pastas, navegador)" to listOf(
+        Shortcut("← Voltar", Vk.MENU, Vk.LEFT),
+        Shortcut("Avançar →", Vk.MENU, Vk.RIGHT),
+        Shortcut("↑ Pasta acima", Vk.MENU, Vk.UP),
+        Shortcut("Atualizar", Vk.F1 + 4),
+        Shortcut("Renomear", Vk.F1 + 1),
+        Shortcut("Propriedades", Vk.MENU, Vk.RETURN),
+        Shortcut("Barra de endereço", Vk.CONTROL, 'L'.code),
+        Shortcut("Nova pasta", Vk.CONTROL, Vk.SHIFT, 'N'.code),
+        Shortcut("Excluir", Vk.DELETE),
+    ),
+    "Editar" to listOf(
+        Shortcut("Copiar", Vk.CONTROL, 'C'.code),
+        Shortcut("Colar", Vk.CONTROL, 'V'.code),
+        Shortcut("Recortar", Vk.CONTROL, 'X'.code),
+        Shortcut("Desfazer", Vk.CONTROL, 'Z'.code),
+        Shortcut("Refazer", Vk.CONTROL, 'Y'.code),
+        Shortcut("Selecionar tudo", Vk.CONTROL, 'A'.code),
+        Shortcut("Salvar", Vk.CONTROL, 'S'.code),
+        Shortcut("Localizar", Vk.CONTROL, 'F'.code),
+        Shortcut("Imprimir", Vk.CONTROL, 'P'.code),
+    ),
+    "Janelas" to listOf(
+        ALT_TAB,
+        Shortcut("Visão de tarefas", Vk.LWIN, Vk.TAB),
+        Shortcut("Área de trabalho", Vk.LWIN, 'D'.code),
+        Shortcut("Maximizar", Vk.LWIN, Vk.UP),
+        Shortcut("Minimizar", Vk.LWIN, Vk.DOWN),
+        Shortcut("Encaixar à esquerda", Vk.LWIN, Vk.LEFT),
+        Shortcut("Encaixar à direita", Vk.LWIN, Vk.RIGHT),
+        Shortcut("Outro monitor", Vk.LWIN, Vk.SHIFT, Vk.RIGHT),
+        Shortcut("Fechar janela", Vk.MENU, Vk.F1 + 3),
+    ),
+    "Navegador" to listOf(
+        Shortcut("Nova aba", Vk.CONTROL, 'T'.code),
+        Shortcut("Fechar aba", Vk.CONTROL, 'W'.code),
+        Shortcut("Reabrir aba", Vk.CONTROL, Vk.SHIFT, 'T'.code),
+        Shortcut("Próxima aba", Vk.CONTROL, Vk.TAB),
+        Shortcut("Aba anterior", Vk.CONTROL, Vk.SHIFT, Vk.TAB),
+        Shortcut("Tela cheia", Vk.F1 + 10),
+        Shortcut("Zoom +", Vk.CONTROL, Vk.OEM_PLUS),
+        Shortcut("Zoom −", Vk.CONTROL, Vk.OEM_MINUS),
+        Shortcut("Zoom 100%", Vk.CONTROL, '0'.code),
+    ),
+    "Sistema" to listOf(
+        Shortcut("Menu Iniciar", Vk.LWIN),
+        Shortcut("Pesquisar", Vk.LWIN, 'S'.code),
+        Shortcut("Executar", Vk.LWIN, 'R'.code),
+        Shortcut("Explorador", Vk.LWIN, 'E'.code),
+        Shortcut("Configurações", Vk.LWIN, 'I'.code),
+        Shortcut("Gerenciador de Tarefas", Vk.CONTROL, Vk.SHIFT, Vk.ESCAPE),
+        Shortcut("Recorte de tela", Vk.LWIN, Vk.SHIFT, 'S'.code),
+        Shortcut("Print Screen", Vk.SNAPSHOT),
+        Shortcut("Histórico de cópias", Vk.LWIN, 'V'.code),
+        Shortcut("Emojis", Vk.LWIN, Vk.OEM_PERIOD),
+        Shortcut("Notificações", Vk.LWIN, 'N'.code),
+        Shortcut("Projetar (monitores)", Vk.LWIN, 'P'.code),
+    ),
+    "Mídia" to listOf(
+        Shortcut("⏯ Tocar/pausar", Vk.MEDIA_PLAY_PAUSE),
+        Shortcut("⏮ Anterior", Vk.MEDIA_PREV),
+        Shortcut("⏭ Próxima", Vk.MEDIA_NEXT),
+        Shortcut("🔇 Mudo", Vk.VOLUME_MUTE),
+        Shortcut("🔉 Vol −", Vk.VOLUME_DOWN),
+        Shortcut("🔊 Vol +", Vk.VOLUME_UP),
+    ),
+)
+
+/** Atalhos da segunda linha da barra de teclas (os mais usados). */
+private val favorites: List<Shortcut> = listOf(
+    Shortcut("Copiar", Vk.CONTROL, 'C'.code),
+    Shortcut("Colar", Vk.CONTROL, 'V'.code),
+    Shortcut("Recortar", Vk.CONTROL, 'X'.code),
+    Shortcut("Desfazer", Vk.CONTROL, 'Z'.code),
+    Shortcut("Selec. tudo", Vk.CONTROL, 'A'.code),
+    Shortcut("Salvar", Vk.CONTROL, 'S'.code),
+    ALT_TAB,
+    Shortcut("Fechar janela", Vk.MENU, Vk.F1 + 3),
+    Shortcut("Área de trabalho", Vk.LWIN, 'D'.code),
+    Shortcut("Executar", Vk.LWIN, 'R'.code),
+)
+
+private class PowerAction(val label: String, val title: String, val code: Int, val question: String)
+
+private val powerActions = listOf(
+    PowerAction("🔒 Bloquear o PC", "Bloquear o PC", RemoteProtocol.ACTION_LOCK,
+        "A tela de bloqueio do Windows não pode ser controlada pelo Zeus: para voltar a usar o PC, alguém precisa desbloquear nele."),
+    PowerAction("↻ Reiniciar", "Reiniciar o PC", RemoteProtocol.ACTION_RESTART,
+        "O PC reinicia em 5 segundos. O acesso só volta depois que a conta do Windows for aberta (com \"Iniciar com o Windows\" ligado no Zeus e login automático, volta sozinho)."),
+    PowerAction("⏻ Desligar", "Desligar o PC", RemoteProtocol.ACTION_SHUTDOWN,
+        "O PC desliga em 5 segundos. Não dá para ligar de novo pelo Zeus."),
+    PowerAction("Sair da conta", "Sair da conta do Windows", RemoteProtocol.ACTION_SIGN_OUT,
+        "Os programas abertos no PC serão fechados (o que não foi salvo se perde)."),
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSession, onPassword: (String) -> Unit, onExit: () -> Unit) {
@@ -171,8 +285,13 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
     val status by session.status.collectAsState()
     var direct by remember { mutableStateOf(settings.remoteDirectTouch) }
     var quality by remember { mutableStateOf(settings.remoteQuality) }
+    var volumeKeys by remember { mutableStateOf(settings.remoteVolumeKeys) }
     var toolbar by remember { mutableStateOf(true) }
     var keysBar by remember { mutableStateOf(false) }
+    var panel by remember { mutableStateOf(Panel.NONE) }
+    var nextRight by remember { mutableStateOf(false) }
+    var showText by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf<PowerAction?>(null) }
     val mods = remember { mutableStateMapOf<Mods, ModState>() }
     var keyboard by remember { mutableStateOf<KeyboardCaptureView?>(null) }
     val viewport = remember { Viewport() }
@@ -238,7 +357,10 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
         }
         send(ViewerMsg.Key(Vk.TAB, true))
         send(ViewerMsg.Key(Vk.TAB, false))
+        keysBar = true
     }
+
+    fun shortcut(s: Shortcut) = if (s.altTab) altTab() else combo(*s.vks)
 
     fun sendText(text: String) {
         if (mods.isEmpty()) { send(ViewerMsg.Text(text)); return }
@@ -251,6 +373,25 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
                 else -> null
             }
             if (vk != null) sendKey(vk) else send(ViewerMsg.Text(c.toString()))
+        }
+    }
+
+    fun goBack() {
+        combo(Vk.MENU, Vk.LEFT)
+        if (!settings.remoteBackHintShown) {
+            settings.remoteBackHintShown = true
+            Toast.makeText(context, "O Voltar do celular volta no PC (pasta ou página anterior). Para sair do acesso, toque em ✕ Sair.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    val connected = state is RemoteViewer.State.Connected
+
+    // Botão/gesto Voltar do celular: fecha o painel aberto ou volta no PC (Alt+←), sem sair do acesso.
+    BackHandler(enabled = connected) {
+        when {
+            panel != Panel.NONE -> panel = Panel.NONE
+            keysBar -> keysBar = false
+            else -> goBack()
         }
     }
 
@@ -283,11 +424,14 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
         Toast.makeText(context, "Enviando para ${activity.peerName}…", Toast.LENGTH_SHORT).show()
     }
 
-    val connected = state is RemoteViewer.State.Connected
+    fun togglePanel(p: Panel) { panel = if (panel == p) Panel.NONE else p }
+
     Box(Modifier.fillMaxSize().imePadding()) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                RemoteView(session, direct, viewport)
+                RemoteView(session, direct, viewport, tapButton = {
+                    if (nextRight) { nextRight = false; RemoteProtocol.BTN_RIGHT } else RemoteProtocol.BTN_LEFT
+                })
                 AndroidView(
                     factory = { ctx -> KeyboardCaptureView(ctx, onText = { sendText(it) }, onKey = { sendKey(it) }).also { keyboard = it } },
                     modifier = Modifier.size(1.dp),
@@ -301,35 +445,61 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
                         modifier = Modifier.align(Alignment.Center).padding(24.dp).background(Color(0xCC000000), RoundedCornerShape(12.dp)).padding(16.dp),
                     )
                 }
+                if (nextRight && connected) {
+                    Text(
+                        "Próximo toque = botão direito", color = Color.Black, fontSize = 12.sp,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp).background(Gold, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
+            if (connected && panel == Panel.MOUSE) {
+                MousePanel(
+                    direct = direct, nextRight = nextRight,
+                    onDirect = { direct = it; settings.remoteDirectTouch = it },
+                    onNextRight = { nextRight = !nextRight },
+                    onButton = { b, down -> send(ViewerMsg.MouseButton(b, down)) },
+                    onWheel = { send(ViewerMsg.Wheel(0, it)) },
+                )
+            }
+            if (connected && panel == Panel.SHORTCUTS) {
+                ShortcutsPanel(
+                    onShortcut = { shortcut(it) },
+                    onText = { showText = true },
+                    onPower = { confirm = it },
+                    onClose = { panel = Panel.NONE },
+                )
             }
             if (connected && (keysBar || imeVisible)) {
                 KeysBar(
                     mods = mods,
                     onMod = { tapMod(it) },
                     onKey = { sendKey(it) },
-                    onCombo = { combo(*it) },
-                    onAltTab = { altTab() },
+                    onShortcut = { shortcut(it) },
                     onClose = { keysBar = false; keyboard?.hide() },
                 )
             }
         }
 
         if (toolbar) {
-            Toolbar(
-                session = session, direct = direct, quality = quality, zoomed = viewport.zoom > 1.01f,
+            Hud(
+                session = session, direct = direct, quality = quality, volumeKeys = volumeKeys,
+                zoomed = viewport.zoom > 1.01f, panel = panel, keyboardOpen = imeVisible,
+                onExit = onExit,
+                onBack = { goBack() },
+                onKeyboard = { if (imeVisible) keyboard?.hide() else { keyboard?.show(); keysBar = true } },
+                onPanel = { togglePanel(it) },
+                onFit = { viewport.reset() },
                 onDirect = { direct = it; settings.remoteDirectTouch = it },
                 onQuality = { quality = it; settings.remoteQuality = it },
-                onKeyboard = { if (imeVisible) keyboard?.hide() else { keyboard?.show(); keysBar = true } },
+                onVolumeKeys = { volumeKeys = it; settings.remoteVolumeKeys = it },
                 onKeys = { keysBar = !keysBar },
-                onFit = { viewport.reset() },
+                onText = { showText = true },
                 onPaste = {
                     val text = runCatching { context.getSystemService(ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString() }.getOrNull()
                     if (text.isNullOrEmpty()) Toast.makeText(context, "Nada copiado no celular", Toast.LENGTH_SHORT).show() else send(ViewerMsg.Text(text))
                 },
                 onSendFiles = { pickFiles.launch(arrayOf("*/*")) },
-                onCombo = { combo(*it) },
                 onHide = { toolbar = false },
-                onExit = onExit,
             )
         } else {
             Text(
@@ -340,50 +510,96 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
             )
         }
     }
+
+    if (showText) {
+        SendTextDialog(
+            onSend = { text, enter ->
+                showText = false
+                if (text.isNotEmpty()) send(ViewerMsg.Text(text))
+                if (enter) combo(Vk.RETURN)
+            },
+            onDismiss = { showText = false },
+        )
+    }
+    confirm?.let { a ->
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text("${a.title} (${activity.peerName})?") },
+            text = { Text(a.question) },
+            confirmButton = { Button(onClick = { confirm = null; send(ViewerMsg.Action(a.code)) }) { Text("Confirmar") } },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancelar") } },
+        )
+    }
 }
 
 @Composable
-private fun Toolbar(
+private fun HudButton(glyph: String, label: String, active: Boolean = false, color: Color = Color.White, onClick: () -> Unit) {
+    val tint = if (active) Gold else color
+    Column(
+        Modifier.clip(RoundedCornerShape(10.dp))
+            .background(if (active) Color(0x33FFC531) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 7.dp, vertical = 3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(glyph, color = tint, fontSize = 17.sp)
+        Text(label, color = if (active) Gold else Color(0xFFB8C0D8), fontSize = 10.sp, maxLines = 1)
+    }
+}
+
+/** Barra de cima: as ações mais usadas à mão, o resto em Mais. */
+@Composable
+private fun Hud(
     session: AndroidViewerSession,
     direct: Boolean,
     quality: String,
+    volumeKeys: Boolean,
     zoomed: Boolean,
+    panel: Panel,
+    keyboardOpen: Boolean,
+    onExit: () -> Unit,
+    onBack: () -> Unit,
+    onKeyboard: () -> Unit,
+    onPanel: (Panel) -> Unit,
+    onFit: () -> Unit,
     onDirect: (Boolean) -> Unit,
     onQuality: (String) -> Unit,
-    onKeyboard: () -> Unit,
+    onVolumeKeys: (Boolean) -> Unit,
     onKeys: () -> Unit,
-    onFit: () -> Unit,
+    onText: () -> Unit,
     onPaste: () -> Unit,
     onSendFiles: () -> Unit,
-    onCombo: (IntArray) -> Unit,
     onHide: () -> Unit,
-    onExit: () -> Unit,
 ) {
     val info by session.info.collectAsState()
     val rtt by session.viewer.rtt.collectAsState()
     val bps by session.bytesPerSecond.collectAsState()
     var more by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().systemBarsPadding().background(Color(0xE6151B2E)).padding(horizontal = 4.dp),
+        Modifier.fillMaxWidth().systemBarsPadding().background(Color(0xE6151B2E)).padding(horizontal = 2.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TextButton(onClick = onExit) { Text("Sair", color = Bad) }
-        TextButton(onClick = { onDirect(!direct) }) { Text(if (direct) "Toque" else "Touchpad", color = Color.White) }
-        TextButton(onClick = onKeyboard) { Text("Teclado", color = Color.White) }
-        if (zoomed) TextButton(onClick = onFit) { Text("Ajustar", color = Color.White) }
+        HudButton("✕", "Sair", color = Bad, onClick = onExit)
+        HudButton("←", "Voltar", onClick = onBack)
+        HudButton("⌨", "Teclado", active = keyboardOpen, onClick = onKeyboard)
+        HudButton("🖱", "Mouse", active = panel == Panel.MOUSE) { onPanel(Panel.MOUSE) }
+        HudButton("⚡", "Atalhos", active = panel == Panel.SHORTCUTS) { onPanel(Panel.SHORTCUTS) }
+        if (zoomed) HudButton("⤢", "Ajustar", onClick = onFit)
         Spacer(Modifier.weight(1f))
-        Text(
-            buildString { if (rtt >= 0) append("${rtt} ms · "); append(Format.speed(bps.toDouble())) },
-            color = Muted, fontSize = 11.sp,
-        )
+        if (rtt >= 0) Text("$rtt ms", color = Muted, fontSize = 10.sp)
         Box {
-            TextButton(onClick = { more = true }) { Text("Mais", color = Gold) }
+            HudButton("⋮", "Mais") { more = true }
             DropdownMenu(more, onDismissRequest = { more = false }) {
-                DropdownMenuItem(text = { Text("Teclas e atalhos (Ctrl, Alt, F1…)") }, onClick = { more = false; onKeys() })
+                DropdownMenuItem(
+                    text = { Text(buildString { if (rtt >= 0) append("Atraso $rtt ms · "); append(Format.speed(bps.toDouble())) }, color = Muted, fontSize = 12.sp) },
+                    onClick = {}, enabled = false,
+                )
+                DropdownMenuItem(text = { Text("Modo touchpad" + if (!direct) " ✓" else "") }, onClick = { more = false; onDirect(false) })
+                DropdownMenuItem(text = { Text("Modo toque direto" + if (direct) " ✓" else "") }, onClick = { more = false; onDirect(true) })
+                DropdownMenuItem(text = { Text("Digitar ou ditar um texto") }, onClick = { more = false; onText() })
                 DropdownMenuItem(text = { Text("Colar o texto copiado no celular") }, onClick = { more = false; onPaste() })
+                DropdownMenuItem(text = { Text("Teclas especiais (Ctrl, Alt, F1…)") }, onClick = { more = false; onKeys() })
                 DropdownMenuItem(text = { Text("Enviar arquivos para o PC") }, onClick = { more = false; onSendFiles() })
-                DropdownMenuItem(text = { Text("Gerenciador de Tarefas") }, onClick = { more = false; onCombo(intArrayOf(Vk.CONTROL, Vk.SHIFT, Vk.ESCAPE)) })
-                DropdownMenuItem(text = { Text("Menu Iniciar") }, onClick = { more = false; onCombo(intArrayOf(Vk.LWIN)) })
                 val screens = info?.screens.orEmpty()
                 if (screens.size > 1) screens.forEach { s ->
                     DropdownMenuItem(text = { Text("Ver ${s.name}" + if (s.index == info?.current) " ✓" else "") }, onClick = { more = false; session.viewer.send(ViewerMsg.SelectScreen(s.index)) })
@@ -391,35 +607,121 @@ private fun Toolbar(
                 listOf("auto" to "Qualidade automática", "high" to "Melhor qualidade", "saver" to "Economia de dados").forEach { (k, label) ->
                     DropdownMenuItem(text = { Text(label + if (quality == k) " ✓" else "") }, onClick = { more = false; onQuality(k) })
                 }
+                DropdownMenuItem(text = { Text("Volume do celular controla o PC" + if (volumeKeys) " ✓" else "") }, onClick = { more = false; onVolumeKeys(!volumeKeys) })
                 DropdownMenuItem(text = { Text("Esconder esta barra") }, onClick = { more = false; onHide() })
             }
         }
     }
 }
 
-private val shortcuts: List<Pair<String, IntArray>> = listOf(
-    "Copiar" to intArrayOf(Vk.CONTROL, 'C'.code),
-    "Colar" to intArrayOf(Vk.CONTROL, 'V'.code),
-    "Recortar" to intArrayOf(Vk.CONTROL, 'X'.code),
-    "Desfazer" to intArrayOf(Vk.CONTROL, 'Z'.code),
-    "Refazer" to intArrayOf(Vk.CONTROL, 'Y'.code),
-    "Selec. tudo" to intArrayOf(Vk.CONTROL, 'A'.code),
-    "Salvar" to intArrayOf(Vk.CONTROL, 'S'.code),
-    "Localizar" to intArrayOf(Vk.CONTROL, 'F'.code),
-    "Fechar janela" to intArrayOf(Vk.MENU, Vk.F1 + 3),
-    "Área de trabalho" to intArrayOf(Vk.LWIN, 'D'.code),
-    "Explorador" to intArrayOf(Vk.LWIN, 'E'.code),
-    "Executar" to intArrayOf(Vk.LWIN, 'R'.code),
-    "Recorte de tela" to intArrayOf(Vk.LWIN, Vk.SHIFT, 'S'.code),
-    "Gerenciador" to intArrayOf(Vk.CONTROL, Vk.SHIFT, Vk.ESCAPE),
-    "Nova aba" to intArrayOf(Vk.CONTROL, 'T'.code),
-    "Fechar aba" to intArrayOf(Vk.CONTROL, 'W'.code),
-    "Zoom +" to intArrayOf(Vk.CONTROL, 0xBB),
-    "Zoom −" to intArrayOf(Vk.CONTROL, 0xBD),
-    "Mudo" to intArrayOf(Vk.VOLUME_MUTE),
-    "Vol −" to intArrayOf(Vk.VOLUME_DOWN),
-    "Vol +" to intArrayOf(Vk.VOLUME_UP),
-)
+/** Botão que segura enquanto o dedo está nele (para arrastar segurando o botão do mouse). */
+@Composable
+private fun HoldButton(label: String, modifier: Modifier, onPress: (Boolean) -> Unit) {
+    var pressed by remember { mutableStateOf(false) }
+    Box(
+        modifier.clip(RoundedCornerShape(12.dp))
+            .background(if (pressed) Gold else Color(0xFF232B45))
+            .pointerInput(Unit) {
+                detectTapGestures(onPress = {
+                    pressed = true
+                    onPress(true)
+                    tryAwaitRelease()
+                    onPress(false)
+                    pressed = false
+                })
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = if (pressed) Color.Black else Color.White, fontSize = 14.sp)
+    }
+}
+
+@Composable
+private fun MousePanel(
+    direct: Boolean,
+    nextRight: Boolean,
+    onDirect: (Boolean) -> Unit,
+    onNextRight: () -> Unit,
+    onButton: (Int, Boolean) -> Unit,
+    onWheel: (Int) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().background(Color(0xFF151B2E)).padding(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().height(54.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            HoldButton("Esquerdo", Modifier.weight(1.4f).fillMaxHeight()) { onButton(RemoteProtocol.BTN_LEFT, it) }
+            Column(Modifier.weight(0.7f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                HoldButton("▲", Modifier.weight(1f).fillMaxWidth()) { if (it) onWheel(120) }
+                HoldButton("▼", Modifier.weight(1f).fillMaxWidth()) { if (it) onWheel(-120) }
+            }
+            HoldButton("Meio", Modifier.weight(0.8f).fillMaxHeight()) { onButton(RemoteProtocol.BTN_MIDDLE, it) }
+            HoldButton("Direito", Modifier.weight(1.4f).fillMaxHeight()) { onButton(RemoteProtocol.BTN_RIGHT, it) }
+        }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            KeyChip("Próximo toque = direito", if (nextRight) ModState.LOCKED else null) { onNextRight() }
+            KeyChip(if (direct) "Modo: toque direto" else "Modo: touchpad") { onDirect(!direct) }
+            KeyChip("Clique duplo") {
+                repeat(2) { onButton(RemoteProtocol.BTN_LEFT, true); onButton(RemoteProtocol.BTN_LEFT, false) }
+            }
+        }
+        Text(
+            if (direct) "Segure Esquerdo e arraste na tela para arrastar. Segurar o dedo na tela = botão direito."
+            else "Segure Esquerdo e arraste na tela para arrastar. Dois dedos tocando = botão direito.",
+            color = Muted, fontSize = 11.sp,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ShortcutsPanel(onShortcut: (Shortcut) -> Unit, onText: () -> Unit, onPower: (PowerAction) -> Unit, onClose: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().heightIn(max = 330.dp).background(Color(0xFF151B2E))
+            .verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Atalhos", color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            KeyChip("✎ Digitar texto") { onText() }
+            KeyChip("✕") { onClose() }
+        }
+        catalog.forEach { (title, items) ->
+            Text(title, color = Muted, fontSize = 12.sp)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items.forEach { s -> KeyChip(s.label) { onShortcut(s) } }
+            }
+        }
+        Text("Energia", color = Muted, fontSize = 12.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            powerActions.forEach { a -> KeyChip(a.label) { onPower(a) } }
+        }
+        Text("Ctrl+Alt+Del não pode ser enviado por nenhum app; use o Gerenciador de Tarefas.", color = Muted, fontSize = 11.sp)
+    }
+}
+
+/** Texto digitado ou ditado (microfone do teclado) no celular, enviado de uma vez. */
+@Composable
+private fun SendTextDialog(onSend: (String, Boolean) -> Unit, onDismiss: () -> Unit) {
+    var text by remember { mutableStateOf("") }
+    var enter by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Enviar texto para o PC") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Digite ou dite pelo microfone do teclado. O texto é digitado onde estiver o cursor no PC.", fontSize = 13.sp)
+                OutlinedTextField(value = text, onValueChange = { text = it }, minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth())
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { enter = !enter }) {
+                    Checkbox(checked = enter, onCheckedChange = { enter = it })
+                    Text("Apertar Enter no final")
+                }
+            }
+        },
+        confirmButton = { Button(onClick = { onSend(text, enter) }, enabled = text.isNotEmpty() || enter) { Text("Enviar") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+    )
+}
 
 private val keys: List<Pair<String, Int>> = listOf(
     "Esc" to Vk.ESCAPE, "Tab" to Vk.TAB, "Enter" to Vk.RETURN, "⌫" to Vk.BACK, "Del" to Vk.DELETE,
@@ -436,8 +738,7 @@ private fun KeysBar(
     mods: Map<Mods, ModState>,
     onMod: (Mods) -> Unit,
     onKey: (Int) -> Unit,
-    onCombo: (IntArray) -> Unit,
-    onAltTab: () -> Unit,
+    onShortcut: (Shortcut) -> Unit,
     onClose: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().background(Color(0xFF151B2E)).padding(vertical = 3.dp)) {
@@ -465,8 +766,7 @@ private fun KeysBar(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             KeyChip("✕") { onClose() }
-            KeyChip("Alt+Tab") { onAltTab() }
-            shortcuts.forEach { (label, vks) -> KeyChip(label) { onCombo(vks) } }
+            favorites.forEach { s -> KeyChip(s.label) { onShortcut(s) } }
         }
     }
 }
@@ -500,7 +800,7 @@ private fun span(ps: List<PointerInputChange>) =
  * dois dedos arrastando = rolar, com inércia (no toque direto com zoom, move a imagem).
  */
 @Composable
-private fun RemoteView(session: AndroidViewerSession, direct: Boolean, vp: Viewport) {
+private fun RemoteView(session: AndroidViewerSession, direct: Boolean, vp: Viewport, tapButton: () -> Int) {
     val version by session.frameVersion.collectAsState()
     val hostCursor by session.cursor.collectAsState()
     val haptic = LocalHapticFeedback.current
@@ -539,7 +839,7 @@ private fun RemoteView(session: AndroidViewerSession, direct: Boolean, vp: Viewp
     }
 
     Canvas(
-        Modifier.fillMaxSize().onSizeChanged { vp.view = it }.pointerInput(direct) { gestures(direct, vp, haptic, density, ::frameSize, ::moveTo, ::click, { b, down -> session.viewer.send(ViewerMsg.MouseButton(b, down)) }, ::scrollBy, { cursor }, { touching = it }, { lastTapUp }, { lastTapUp = it }) },
+        Modifier.fillMaxSize().onSizeChanged { vp.view = it }.pointerInput(direct) { gestures(direct, vp, haptic, density, ::frameSize, ::moveTo, ::click, { b, down -> session.viewer.send(ViewerMsg.MouseButton(b, down)) }, tapButton, ::scrollBy, { cursor }, { touching = it }, { lastTapUp }, { lastTapUp = it }) },
     ) {
         @Suppress("UNUSED_EXPRESSION") version
         val img = session.frameImage ?: return@Canvas
@@ -590,6 +890,7 @@ private suspend fun PointerInputScope.gestures(
     moveTo: (Offset) -> Unit,
     click: (Int) -> Unit,
     button: (Int, Boolean) -> Unit,
+    tapButton: () -> Int,
     scrollBy: (Offset) -> Unit,
     cursor: () -> Offset,
     setTouching: (Boolean) -> Unit,
@@ -698,7 +999,11 @@ private suspend fun PointerInputScope.gestures(
             if (dragging) button(RemoteProtocol.BTN_LEFT, false)
             else if (!moved && !longDone) {
                 when (maxFingers) {
-                    1 -> { click(RemoteProtocol.BTN_LEFT); setLastTapUp(SystemClock.uptimeMillis()) }
+                    1 -> {
+                        val b = tapButton()
+                        click(b)
+                        if (b == RemoteProtocol.BTN_LEFT) setLastTapUp(SystemClock.uptimeMillis())
+                    }
                     2 -> click(RemoteProtocol.BTN_RIGHT)
                     else -> click(RemoteProtocol.BTN_MIDDLE)
                 }

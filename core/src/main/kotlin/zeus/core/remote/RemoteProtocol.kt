@@ -50,6 +50,12 @@ object RemoteProtocol {
     const val BTN_MIDDLE = 2
 
     // Formas do cursor.
+    /** Ações de sistema ([ViewerMsg.Action]). */
+    const val ACTION_LOCK = 1
+    const val ACTION_RESTART = 2
+    const val ACTION_SHUTDOWN = 3
+    const val ACTION_SIGN_OUT = 4
+
     const val CURSOR_ARROW = 0
     const val CURSOR_TEXT = 1
     const val CURSOR_HAND = 2
@@ -101,6 +107,14 @@ object Vk {
     const val LWIN = 0x5B
     const val APPS = 0x5D
     const val F1 = 0x70
+    const val BROWSER_BACK = 0xA6
+    const val BROWSER_FORWARD = 0xA7
+    const val MEDIA_NEXT = 0xB0
+    const val MEDIA_PREV = 0xB1
+    const val MEDIA_PLAY_PAUSE = 0xB3
+    const val OEM_PLUS = 0xBB
+    const val OEM_MINUS = 0xBD
+    const val OEM_PERIOD = 0xBE
     const val VOLUME_MUTE = 0xAD
     const val VOLUME_DOWN = 0xAE
     const val VOLUME_UP = 0xAF
@@ -189,6 +203,8 @@ sealed class ViewerMsg {
     data class SelectScreen(val index: Int) : ViewerMsg()
     object Refresh : ViewerMsg()
     data class Ping(val time: Long) : ViewerMsg()
+    /** Ação do sistema no PC ([RemoteProtocol.ACTION_LOCK] etc.). PCs com Zeus anterior ao 2.0.3 ignoram. */
+    data class Action(val code: Int) : ViewerMsg()
 
     fun encode(): Pair<Int, ByteArray> {
         val bos = ByteArrayOutputStream()
@@ -205,6 +221,7 @@ sealed class ViewerMsg {
             is SelectScreen -> { o.writeInt(index); 28 }
             Refresh -> 29
             is Ping -> { o.writeLong(time); 30 }
+            is Action -> { o.writeInt(code); 31 }
         }
         o.flush()
         return type to bos.toByteArray()
@@ -225,6 +242,7 @@ sealed class ViewerMsg {
                 28 -> SelectScreen(i.readInt())
                 29 -> Refresh
                 30 -> Ping(i.readLong())
+                31 -> Action(i.readInt())
                 else -> null
             }
         }

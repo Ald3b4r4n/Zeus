@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.0.3 — 2026-12-09
+
+- Acesso remoto (Android): o **Voltar do celular volta no PC** (Alt+←: pasta ou página anterior) em vez de fechar o acesso. Se um painel estiver aberto, ele fecha primeiro. Para sair, **✕ Sair**.
+- **Barra de cima nova**: ✕ Sair, ← Voltar, ⌨ Teclado, 🖱 Mouse, ⚡ Atalhos, ⤢ Ajustar (com zoom) e ⋮ Mais.
+- **Painel Mouse**: botões **Esquerdo**, **Meio** e **Direito** que ficam apertados enquanto o dedo está neles (segure Esquerdo e arraste na tela para arrastar), rolagem ▲▼, clique duplo e **“próximo toque = botão direito”**.
+- **Painel Atalhos**, por categoria: navegar (voltar, avançar, pasta acima, atualizar, renomear, propriedades, nova pasta), editar, janelas (Alt+Tab, visão de tarefas, maximizar, minimizar, encaixar, mover para outro monitor), navegador (abas, tela cheia, zoom), sistema (Iniciar, pesquisar, Executar, Explorador, Configurações, Gerenciador de Tarefas, recorte de tela, histórico de cópias, emojis) e mídia (tocar/pausar, faixas, volume).
+- **Energia**: bloquear, reiniciar, desligar ou sair da conta do PC, sempre com confirmação. Precisa do Zeus 2.0.3 também no PC.
+- **Digitar ou ditar um texto** no celular (inclusive pelo microfone do teclado) e mandar de uma vez, com Enter opcional.
+- Opção em Mais: **botões de volume do celular controlam o volume do PC**.
+
 ## 2.0.2 — 2026-12-09
 
 - Acesso remoto (Android): a **pinça dá zoom no ponto dos dedos**, e mover os dois dedos durante a pinça arrasta a imagem. Com zoom, a imagem pode encostar nas bordas em vez de ficar sempre centralizada.

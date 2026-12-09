@@ -8,6 +8,17 @@ data class ChangelogEntry(val version: String, val date: String, val notes: List
 
 val CHANGELOG = listOf(
     ChangelogEntry(
+        "2.0.3", "2026-12-09",
+        listOf(
+            "Acesso remoto: o Voltar do celular volta no PC (pasta ou página anterior), e há um botão Voltar na barra.",
+            "Nova barra de cima com Sair, Voltar, Teclado, Mouse, Atalhos e Mais.",
+            "Painel Mouse: botões Esquerdo, Meio e Direito que seguram enquanto o dedo está neles, rolagem, clique duplo e \"próximo toque = botão direito\".",
+            "Painel Atalhos com mais de 50 atalhos por categoria: pastas, edição, janelas, navegador, sistema e mídia.",
+            "Bloquear, reiniciar, desligar ou sair da conta do PC (com confirmação).",
+            "Digitar ou ditar um texto no celular e enviar de uma vez; botões de volume do celular podem controlar o volume do PC.",
+        ),
+    ),
+    ChangelogEntry(
         "2.0.2", "2026-12-09",
         listOf(
             "Acesso remoto: a pinça dá zoom exatamente onde estão os dedos, e mover os dois dedos durante a pinça arrasta a imagem.",

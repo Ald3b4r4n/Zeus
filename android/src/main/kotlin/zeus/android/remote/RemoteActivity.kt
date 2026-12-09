@@ -243,6 +243,26 @@ class RemoteActivity : ComponentActivity() {
         connect()
     }
 
+    // Botões de volume do celular -> volume do PC (opção em Mais).
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        val s = session
+        if (s != null && zeus.settings.remoteVolumeKeys && s.viewer.state.value is RemoteViewer.State.Connected) {
+            val vk = when (event.keyCode) {
+                android.view.KeyEvent.KEYCODE_VOLUME_UP -> Vk.VOLUME_UP
+                android.view.KeyEvent.KEYCODE_VOLUME_DOWN -> Vk.VOLUME_DOWN
+                else -> 0
+            }
+            if (vk != 0) {
+                if (event.action == android.view.KeyEvent.ACTION_DOWN) {
+                    s.viewer.send(ViewerMsg.Key(vk, true))
+                    s.viewer.send(ViewerMsg.Key(vk, false))
+                }
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     // Conecta só com o app na frente: ao voltar, reconecta rápido com a chave salva.
     override fun onStart() {
         super.onStart()
