@@ -155,7 +155,7 @@ Para gerar os ícones a partir de uma nova arte: `python art/make_icons.py camin
 core/      Protocolo, descoberta, motor de transferência e CLI (Kotlin/JVM, compartilhado)
 android/   App Android (Jetpack Compose, serviço em primeiro plano, MediaStore)
 desktop/   App Windows/Linux (Compose Multiplatform, bandeja, arrastar e soltar, firewall)
-art/       Ícone (gerado com IA via Aldebaran) e script de conversão
+art/       Arte do ícone e script que gera ICO/PNG/ícone adaptativo
 ```
 
 ## Licença
