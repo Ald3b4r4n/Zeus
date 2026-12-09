@@ -69,6 +69,10 @@ object RemoteDebug {
                     is HostMsg.Info -> println("Info: $msg")
                     is HostMsg.Cursor -> lastCursor = msg
                     is HostMsg.Status -> println("Status: $msg")
+                    is HostMsg.DirList -> {
+                        println("Pasta '${msg.path}' (acima: ${msg.parent}): ${msg.entries.size} itens, erro=${msg.error}, primeiros=${msg.entries.take(5).map { (if (it.dir) "[d] " else "") + it.name }}")
+                        if (msg.req == 1) msg.entries.firstOrNull()?.let { viewer?.send(ViewerMsg.ListDir(2, it.path)) }
+                    }
                     else -> println("Msg: $msg")
                 }
             }
@@ -82,6 +86,11 @@ object RemoteDebug {
             Thread.sleep(20)
         }
         println("Conectado em ${System.currentTimeMillis() - t0} ms")
+        if (args.getOrNull(4) == "files") {
+            v.send(ViewerMsg.ListDir(1, ""))
+            v.send(ViewerMsg.ListDir(3, "C:/Windows/System32"))
+            v.send(ViewerMsg.ListDir(4, "Z:/nao-existe"))
+        }
         val end = System.currentTimeMillis() + seconds * 1000L
         var step = 0
         while (System.currentTimeMillis() < end) {

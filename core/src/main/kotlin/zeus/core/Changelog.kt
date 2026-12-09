@@ -8,6 +8,14 @@ data class ChangelogEntry(val version: String, val date: String, val notes: List
 
 val CHANGELOG = listOf(
     ChangelogEntry(
+        "2.1.0", "2026-12-09",
+        listOf(
+            "Acesso remoto: novo gerenciador de arquivos do PC no celular (📁 Arquivos). Navegue pelas pastas do PC, baixe arquivos e pastas para o celular, abra um arquivo no PC ou mande arquivos do celular direto para a pasta aberta.",
+            "Os arquivos baixados do PC entram no celular sem pedir confirmação enquanto o acesso estiver aberto.",
+            "PC: menu Energia na janela de acesso a outro PC (bloquear, reiniciar, desligar, sair da conta).",
+        ),
+    ),
+    ChangelogEntry(
         "2.0.3", "2026-12-09",
         listOf(
             "Acesso remoto: o Voltar do celular volta no PC (pasta ou página anterior), e há um botão Voltar na barra.",

@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.1.0 — 2026-12-09
+
+- Acesso remoto: **gerenciador de arquivos do PC** no celular (📁 **Arquivos** na barra de cima).
+  - Começa nas pastas do usuário (Área de Trabalho, Downloads, Documentos, Imagens, Vídeos, Músicas) e nas unidades (C:, D:…).
+  - Toque numa pasta para entrar; ↑ **Acima** ou o Voltar do celular sobe uma pasta.
+  - Toque num arquivo: **Baixar no celular** ou **Abrir no PC**. Segure para selecionar vários (arquivos e pastas inteiras) e baixar de uma vez.
+  - **Enviar do celular para esta pasta**: os arquivos escolhidos vão direto para a pasta aberta no PC.
+  - Os downloads usam a transferência normal do Zeus (rápida e com retomada) e entram no celular sem pedir confirmação enquanto o acesso estiver aberto.
+- Windows: menu **Energia** na janela de acesso a outro PC (bloquear, reiniciar, desligar, sair da conta), com confirmação.
+- Núcleo: o destino dos arquivos recebidos pode depender de quem envia (usado pela pasta escolhida no acesso remoto).
+
 ## 2.0.3 — 2026-12-09
 
 - Acesso remoto (Android): o **Voltar do celular volta no PC** (Alt+←: pasta ou página anterior) em vez de fechar o acesso. Se um painel estiver aberto, ele fecha primeiro. Para sair, **✕ Sair**.

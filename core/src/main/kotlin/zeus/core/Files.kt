@@ -49,6 +49,8 @@ interface FileSink {
 
 fun interface SinkProvider {
     fun create(relativePath: String, size: Long): FileSink
+    /** Como [create], sabendo quem enviou (para gravar num destino escolhido por esse aparelho). */
+    fun create(relativePath: String, size: Long, senderId: String): FileSink = create(relativePath, size)
     /** Reabre um parcial de [FileSink.locator] para continuar gravando; null se ele sumiu. */
     fun reopen(locator: String, relativePath: String, size: Long): FileSink? = null
     /** Apaga um parcial que não vai mais ser retomado. */
@@ -100,10 +102,20 @@ fun collectLocalSources(items: List<File>): List<FileSource> {
     return out
 }
 
-/** Grava os arquivos recebidos dentro de [baseDir], usando ".zeuspart" até concluir. */
+/**
+ * Grava os arquivos recebidos dentro de [baseDir], usando ".zeuspart" até concluir.
+ * [dirFor] pode escolher outra pasta para um remetente (ex.: a pasta aberta no acesso remoto).
+ */
 class LocalDirSinkProvider(private val baseDir: () -> Path) : SinkProvider {
-    override fun create(relativePath: String, size: Long): FileSink {
-        val base = baseDir().toAbsolutePath().normalize()
+    @Volatile var dirFor: (String) -> Path? = { null }
+
+    override fun create(relativePath: String, size: Long): FileSink = createIn(baseDir(), relativePath)
+
+    override fun create(relativePath: String, size: Long, senderId: String): FileSink =
+        createIn(dirFor(senderId) ?: baseDir(), relativePath)
+
+    private fun createIn(dir: Path, relativePath: String): FileSink {
+        val base = dir.toAbsolutePath().normalize()
         val segments = PathSanitizer.segments(relativePath)
         var target = base
         for (s in segments) target = target.resolve(s)

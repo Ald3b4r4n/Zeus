@@ -36,9 +36,10 @@ fun main(args: Array<String>) {
     runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
 
     val settings = DesktopSettings()
+    val sinks = LocalDirSinkProvider { settings.downloadDir }
     val node = ZeusNode(
         identity = DeviceIdentity(settings.deviceId, settings.deviceName, Platforms.currentDesktop()),
-        sinks = LocalDirSinkProvider { settings.downloadDir },
+        sinks = sinks,
         settings = settings,
         stateDir = settings.resumeDir,
     )
@@ -50,7 +51,7 @@ fun main(args: Array<String>) {
     updater.startPeriodicCheck()
 
     // Acesso remoto: atende quem acessa este PC e acompanha o Tailscale.
-    val hub = zeus.desktop.remote.RemoteHub(node, settings, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO))
+    val hub = zeus.desktop.remote.RemoteHub(node, settings, sinks, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO))
 
     val iconImage = Thread.currentThread().contextClassLoader.getResourceAsStream("zeus.png")?.use { ImageIO.read(it) }
     val icon = iconImage?.let { BitmapPainter(it.toComposeImageBitmap()) }

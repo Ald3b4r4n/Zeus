@@ -120,6 +120,12 @@ object Vk {
     const val VOLUME_UP = 0xAF
 }
 
+/** Um item de pasta do PC. [modified] em ms desde 1970. */
+data class RemoteFile(val name: String, val path: String, val dir: Boolean, val size: Long, val modified: Long)
+
+/** Itens por pasta enviados no máximo (pastas enormes são cortadas). */
+const val MAX_DIR_ENTRIES = 5000
+
 data class RemoteScreen(val index: Int, val name: String, val x: Int, val y: Int, val width: Int, val height: Int, val primary: Boolean)
 
 data class ImageRect(val x: Int, val y: Int, val width: Int, val height: Int, val format: Byte, val data: ByteArray)
@@ -133,6 +139,13 @@ sealed class HostMsg {
     data class Clipboard(val text: String) : HostMsg()
     data class Status(val code: Int, val message: String) : HostMsg()
     data class Pong(val time: Long) : HostMsg()
+    /**
+     * Conteúdo de uma pasta do PC, resposta a [ViewerMsg.ListDir]. [path] vazio = início (pastas do
+     * usuário e unidades). [parent] null = não há pasta acima. [error] preenchido = não deu para abrir.
+     */
+    data class DirList(val req: Int, val path: String, val parent: String?, val entries: List<RemoteFile>, val error: String?) : HostMsg()
+    /** Aviso curto para mostrar a quem acessa ("Enviando 3 arquivos…"). */
+    data class Notice(val text: String) : HostMsg()
 
     fun encode(): Pair<Int, ByteArray> {
         val bos = ByteArrayOutputStream()
@@ -153,6 +166,14 @@ sealed class HostMsg {
             is Clipboard -> { writeText(o, text); 4 }
             is Status -> { o.writeInt(code); o.writeUTF(message); 5 }
             is Pong -> { o.writeLong(time); 6 }
+            is DirList -> {
+                o.writeInt(req); o.writeUTF(path); o.writeBoolean(parent != null); if (parent != null) o.writeUTF(parent)
+                o.writeInt(entries.size)
+                for (e in entries) { o.writeUTF(e.name); o.writeUTF(e.path); o.writeBoolean(e.dir); o.writeLong(e.size); o.writeLong(e.modified) }
+                o.writeBoolean(error != null); if (error != null) o.writeUTF(error)
+                7
+            }
+            is Notice -> { o.writeUTF(text); 8 }
         }
         o.flush()
         return type to bos.toByteArray()
@@ -182,6 +203,13 @@ sealed class HostMsg {
                 4 -> Clipboard(readText(i))
                 5 -> Status(i.readInt(), i.readUTF())
                 6 -> Pong(i.readLong())
+                7 -> {
+                    val req = i.readInt(); val path = i.readUTF(); val parent = if (i.readBoolean()) i.readUTF() else null
+                    val n = i.readInt().also { check(it in 0..MAX_DIR_ENTRIES) }
+                    val entries = List(n) { RemoteFile(i.readUTF(), i.readUTF(), i.readBoolean(), i.readLong(), i.readLong()) }
+                    DirList(req, path, parent, entries, if (i.readBoolean()) i.readUTF() else null)
+                }
+                8 -> Notice(i.readUTF())
                 else -> null // versão mais nova: ignora
             }
         }
@@ -205,6 +233,14 @@ sealed class ViewerMsg {
     data class Ping(val time: Long) : ViewerMsg()
     /** Ação do sistema no PC ([RemoteProtocol.ACTION_LOCK] etc.). PCs com Zeus anterior ao 2.0.3 ignoram. */
     data class Action(val code: Int) : ViewerMsg()
+    /** Pede o conteúdo de uma pasta do PC ("" = início). Resposta: [HostMsg.DirList] com o mesmo [req]. */
+    data class ListDir(val req: Int, val path: String) : ViewerMsg()
+    /** O PC manda estes arquivos/pastas para quem acessa, pela transferência normal do Zeus. */
+    data class Fetch(val paths: List<String>) : ViewerMsg()
+    /** Abre o arquivo ou pasta no PC (como dar dois cliques). */
+    data class OpenPath(val path: String) : ViewerMsg()
+    /** Os próximos arquivos que quem acessa mandar ao PC vão para [path] ("" = pasta de recebidos). */
+    data class UploadTo(val path: String) : ViewerMsg()
 
     fun encode(): Pair<Int, ByteArray> {
         val bos = ByteArrayOutputStream()
@@ -222,6 +258,10 @@ sealed class ViewerMsg {
             Refresh -> 29
             is Ping -> { o.writeLong(time); 30 }
             is Action -> { o.writeInt(code); 31 }
+            is ListDir -> { o.writeInt(req); o.writeUTF(path); 32 }
+            is Fetch -> { o.writeInt(paths.size); paths.forEach { o.writeUTF(it) }; 33 }
+            is OpenPath -> { o.writeUTF(path); 34 }
+            is UploadTo -> { o.writeUTF(path); 35 }
         }
         o.flush()
         return type to bos.toByteArray()
@@ -243,6 +283,10 @@ sealed class ViewerMsg {
                 29 -> Refresh
                 30 -> Ping(i.readLong())
                 31 -> Action(i.readInt())
+                32 -> ListDir(i.readInt(), i.readUTF())
+                33 -> Fetch(List(i.readInt().also { check(it in 0..10_000) }) { i.readUTF() })
+                34 -> OpenPath(i.readUTF())
+                35 -> UploadTo(i.readUTF())
                 else -> null
             }
         }

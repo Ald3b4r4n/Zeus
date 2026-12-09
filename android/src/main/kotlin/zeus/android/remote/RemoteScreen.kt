@@ -173,7 +173,7 @@ internal class Viewport {
     }
 }
 
-private enum class Panel { NONE, MOUSE, SHORTCUTS }
+private enum class Panel { NONE, MOUSE, SHORTCUTS, FILES }
 
 /** Atalho de teclado; [altTab] = Alt preso + Tab (troca de janela com vários toques). */
 private class Shortcut(val label: String, vararg val vks: Int, val altTab: Boolean = false)
@@ -411,6 +411,18 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
         onDispose { cm?.removePrimaryClipChangedListener(listener) }
     }
 
+    // Enquanto o acesso está aberto, o que este PC mandar (Baixar no gerenciador de arquivos) entra sem perguntar.
+    val hostId = session.viewer.hostId
+    DisposableEffect(hostId, connected) {
+        if (connected && hostId != null) settings.remoteTrust = settings.remoteTrust + hostId
+        onDispose { if (hostId != null) settings.remoteTrust = settings.remoteTrust - hostId }
+    }
+
+    // Avisos do PC ("Enviando 3 itens…", "Aberto no PC").
+    LaunchedEffect(session) {
+        session.notices.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+    }
+
     val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
         val hostId = session.viewer.hostId ?: return@rememberLauncherForActivityResult
@@ -425,6 +437,12 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
     }
 
     fun togglePanel(p: Panel) { panel = if (panel == p) Panel.NONE else p }
+
+    /** [dir] = pasta do PC onde os arquivos vão cair ("" = pasta de recebidos do PC). */
+    fun upload(dir: String) {
+        send(ViewerMsg.UploadTo(dir))
+        pickFiles.launch(arrayOf("*/*"))
+    }
 
     Box(Modifier.fillMaxSize().imePadding()) {
         Column(Modifier.fillMaxSize()) {
@@ -480,7 +498,11 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
             }
         }
 
-        if (toolbar) {
+        if (connected && panel == Panel.FILES) {
+            RemoteFilesPanel(session, onUpload = { upload(it) }, onClose = { panel = Panel.NONE })
+        }
+
+        if (toolbar && panel != Panel.FILES) {
             Hud(
                 session = session, direct = direct, quality = quality, volumeKeys = volumeKeys,
                 zoomed = viewport.zoom > 1.01f, panel = panel, keyboardOpen = imeVisible,
@@ -498,7 +520,7 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
                     val text = runCatching { context.getSystemService(ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString() }.getOrNull()
                     if (text.isNullOrEmpty()) Toast.makeText(context, "Nada copiado no celular", Toast.LENGTH_SHORT).show() else send(ViewerMsg.Text(text))
                 },
-                onSendFiles = { pickFiles.launch(arrayOf("*/*")) },
+                onSendFiles = { upload("") },
                 onHide = { toolbar = false },
             )
         } else {
@@ -584,9 +606,9 @@ private fun Hud(
         HudButton("⌨", "Teclado", active = keyboardOpen, onClick = onKeyboard)
         HudButton("🖱", "Mouse", active = panel == Panel.MOUSE) { onPanel(Panel.MOUSE) }
         HudButton("⚡", "Atalhos", active = panel == Panel.SHORTCUTS) { onPanel(Panel.SHORTCUTS) }
+        HudButton("📁", "Arquivos", active = panel == Panel.FILES) { onPanel(Panel.FILES) }
         if (zoomed) HudButton("⤢", "Ajustar", onClick = onFit)
         Spacer(Modifier.weight(1f))
-        if (rtt >= 0) Text("$rtt ms", color = Muted, fontSize = 10.sp)
         Box {
             HudButton("⋮", "Mais") { more = true }
             DropdownMenu(more, onDismissRequest = { more = false }) {
@@ -599,7 +621,8 @@ private fun Hud(
                 DropdownMenuItem(text = { Text("Digitar ou ditar um texto") }, onClick = { more = false; onText() })
                 DropdownMenuItem(text = { Text("Colar o texto copiado no celular") }, onClick = { more = false; onPaste() })
                 DropdownMenuItem(text = { Text("Teclas especiais (Ctrl, Alt, F1…)") }, onClick = { more = false; onKeys() })
-                DropdownMenuItem(text = { Text("Enviar arquivos para o PC") }, onClick = { more = false; onSendFiles() })
+                DropdownMenuItem(text = { Text("Arquivos do PC (baixar, abrir, enviar)") }, onClick = { more = false; onPanel(Panel.FILES) })
+                DropdownMenuItem(text = { Text("Enviar arquivos para o PC (Downloads\\Zeus)") }, onClick = { more = false; onSendFiles() })
                 val screens = info?.screens.orEmpty()
                 if (screens.size > 1) screens.forEach { s ->
                     DropdownMenuItem(text = { Text("Ver ${s.name}" + if (s.index == info?.current) " ✓" else "") }, onClick = { more = false; session.viewer.send(ViewerMsg.SelectScreen(s.index)) })
@@ -772,7 +795,7 @@ private fun KeysBar(
 }
 
 @Composable
-private fun KeyChip(label: String, state: ModState? = null, onClick: () -> Unit) {
+internal fun KeyChip(label: String, state: ModState? = null, onClick: () -> Unit) {
     val shape = RoundedCornerShape(8.dp)
     val bg = when (state) { ModState.LOCKED -> Gold; ModState.ONCE -> Color(0xFF3A3220); null -> Color(0xFF232B45) }
     val fg = when (state) { ModState.LOCKED -> Color.Black; ModState.ONCE -> Gold; null -> Color.White }

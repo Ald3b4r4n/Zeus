@@ -1134,7 +1134,7 @@ class ZeusNode(
                     return reopened
                 }
                 val created = try {
-                    sinks.create(file.path, file.size)
+                    sinks.create(file.path, file.size, job.senderId)
                 } catch (e: IOException) {
                     throw FatalTransferException(e.message ?: "Não foi possível criar ${file.path}", e)
                 }

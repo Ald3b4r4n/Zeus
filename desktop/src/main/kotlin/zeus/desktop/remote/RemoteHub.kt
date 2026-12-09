@@ -9,7 +9,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import zeus.core.LocalDirSinkProvider
+import zeus.core.Peer
+import zeus.core.Protocol
 import zeus.core.ZeusNode
+import zeus.core.collectLocalSources
+import zeus.core.remote.RemoteViewerInfo
+import java.nio.file.Path
+import java.nio.file.Paths
+import java.util.concurrent.ConcurrentHashMap
 import zeus.core.remote.RemoteAccessEvent
 import zeus.core.remote.RemoteCredentials
 import zeus.core.remote.RemoteHostConfig
@@ -106,13 +114,33 @@ object Startup {
  * Acesso remoto no app desktop: o servidor que atende quem acessa este PC, o registro de acessos
  * e o Tailscale (aparelhos fora da rede local aparecem na lista como se estivessem no Wi-Fi).
  */
-class RemoteHub(private val node: ZeusNode, private val settings: DesktopSettings, scope: CoroutineScope) {
+class RemoteHub(private val node: ZeusNode, private val settings: DesktopSettings, sinks: LocalDirSinkProvider, scope: CoroutineScope) {
+    /** Pasta escolhida no gerenciador de arquivos por quem está acessando (envios dele vão para lá). */
+    private val uploadDirs = ConcurrentHashMap<String, Path>()
+
+    private val fileActions = object : RemoteFileActions {
+        override fun fetch(viewer: RemoteViewerInfo, paths: List<String>): String {
+            val items = paths.map(::File).filter { it.exists() }
+            if (items.isEmpty()) return "Nada para enviar"
+            val sources = runCatching { collectLocalSources(items) }.getOrElse { return "Erro ao ler os arquivos: ${it.message}" }
+            if (sources.isEmpty()) return "As pastas escolhidas estão vazias"
+            node.send(Peer(viewer.viewerId, viewer.name, viewer.platform, viewer.address, Protocol.TCP_PORT), sources)
+            val what = if (items.size == 1) "\"${items[0].name}\"" else "${items.size} itens"
+            return "Enviando $what para ${viewer.name}…"
+        }
+
+        override fun uploadTo(viewer: RemoteViewerInfo, path: String?) {
+            val dir = path?.let { runCatching { Paths.get(it) }.getOrNull() }?.takeIf { java.nio.file.Files.isDirectory(it) }
+            if (dir == null) uploadDirs.remove(viewer.viewerId) else uploadDirs[viewer.viewerId] = dir
+        }
+    }
+
     val server = RemoteHostServer(object : RemoteHostConfig {
         override val enabled get() = settings.remoteEnabled
         override val credentials get() = settings.remoteCredentials
         override val hostId get() = settings.deviceId
         override val hostName get() = settings.deviceName
-    }) { ScreenHost(it) }
+    }) { ScreenHost(it, fileActions) }
 
     private val _tailscale = MutableStateFlow<TailscaleStatus?>(null)
     val tailscale: StateFlow<TailscaleStatus?> = _tailscale.asStateFlow()
@@ -120,13 +148,18 @@ class RemoteHub(private val node: ZeusNode, private val settings: DesktopSetting
     init {
         node.remoteHandler = server::handle
         settings.extraTrust = { server.isViewerActive(it) }
+        // Envio de quem está acessando, com uma pasta escolhida no gerenciador de arquivos, vai para ela.
+        sinks.dirFor = { id -> uploadDirs[id]?.takeIf { server.isViewerActive(id) } }
         scope.launch(Dispatchers.IO) {
             val fmt = SimpleDateFormat("dd/MM HH:mm")
             server.events.collect { e ->
                 val time = fmt.format(Date(e.time))
                 val line = when (e) {
                     is RemoteAccessEvent.Connected -> "$time · ${e.viewer.name} entrou (${e.viewer.address})"
-                    is RemoteAccessEvent.Disconnected -> "$time · ${e.viewer.name} saiu" + (e.reason?.let { " ($it)" } ?: "")
+                    is RemoteAccessEvent.Disconnected -> {
+                        if (!server.isViewerActive(e.viewer.viewerId)) uploadDirs.remove(e.viewer.viewerId)
+                        "$time · ${e.viewer.name} saiu" + (e.reason?.let { " ($it)" } ?: "")
+                    }
                     is RemoteAccessEvent.Refused -> "$time · Recusado: ${e.name} (${e.address}) · ${e.reason}"
                 }
                 settings.logRemote(line)

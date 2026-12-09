@@ -178,7 +178,10 @@ class AndroidSettings(context: Context) : NodeSettings {
         get() = prefs.getString("remoteQuality", "auto") ?: "auto"
         set(v) = edit { putString("remoteQuality", v) }
 
-    override fun isTrusted(deviceId: String): Boolean = trusted.containsKey(deviceId)
+    /** PCs com acesso remoto aberto agora: o que eles mandarem entra sem perguntar. Não é salvo. */
+    @Volatile var remoteTrust: Set<String> = emptySet()
+
+    override fun isTrusted(deviceId: String): Boolean = trusted.containsKey(deviceId) || deviceId in remoteTrust
     fun trust(id: String, name: String) { trusted = trusted + (id to name) }
     fun untrust(id: String) { trusted = trusted - id }
 

@@ -87,6 +87,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 import zeus.android.SendPreparer
+import zeus.android.ZeusService
 import zeus.android.ui.Bad
 import zeus.android.ui.Gold
 import zeus.android.ui.Muted
@@ -125,6 +126,14 @@ class AndroidViewerSession(
     val cursor = MutableStateFlow<HostMsg.Cursor?>(null)
     val status = MutableStateFlow<HostMsg.Status?>(null)
     val bytesPerSecond = MutableStateFlow(0L)
+    /** Última resposta de pasta do PC (o painel de arquivos filtra pelo número do pedido). */
+    val dirList = MutableStateFlow<HostMsg.DirList?>(null)
+    /** Avisos curtos do PC, mostrados como Toast. */
+    val notices = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 8)
+    /** Pasta aberta por último no gerenciador de arquivos (reabre nela). */
+    var lastDir = ""
+    private var reqCounter = 0
+    fun nextReq(): Int = ++reqCounter
 
     /** Imagem do PC. Só tocada na thread principal. */
     var frame: Bitmap? = null
@@ -182,6 +191,8 @@ class AndroidViewerSession(
             is HostMsg.Info -> info.value = msg
             is HostMsg.Cursor -> cursor.value = msg
             is HostMsg.Status -> status.value = msg.takeIf { it.code != RemoteProtocol.STATUS_OK }
+            is HostMsg.DirList -> dirList.value = msg
+            is HostMsg.Notice -> notices.tryEmit(msg.text)
             is HostMsg.Clipboard -> {
                 clipboardFromHost = msg.text
                 main.post {
@@ -209,6 +220,8 @@ class RemoteActivity : ComponentActivity() {
             hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
+        // O serviço do Zeus recebe os arquivos baixados do PC.
+        ZeusService.start(this)
         password = intent.getStringExtra(EXTRA_PASSWORD)
         intent.removeExtra(EXTRA_PASSWORD)
         setContent {

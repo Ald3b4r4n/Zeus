@@ -398,6 +398,7 @@ private fun Toolbar(
     val bps by session.bytesPerSecond.collectAsState()
     var screensOpen by remember { mutableStateOf(false) }
     var qualityOpen by remember { mutableStateOf(false) }
+    var powerOpen by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().background(Color(0xFF151B2E)).padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -447,6 +448,7 @@ private fun Toolbar(
                 isMultiSelectionEnabled = true
             }
             if (chooser.showDialog(window, "Enviar") == JFileChooser.APPROVE_OPTION) {
+                session.viewer.send(ViewerMsg.UploadTo("")) // pasta de recebidos do PC remoto
                 val files = chooser.selectedFiles.toList().ifEmpty { listOfNotNull(chooser.selectedFile) }
                 val hostId = session.viewer.hostId ?: session.request.peerId
                 val peer = Peer(hostId, session.request.name, "windows", session.request.host, session.request.port)
@@ -455,6 +457,26 @@ private fun Toolbar(
                 }.start()
             }
         }) { Icon(Icons.Filled.UploadFile, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Enviar arquivos") }
+        Box {
+            TextButton(onClick = { powerOpen = true }) { Text("Energia") }
+            DropdownMenu(powerOpen, onDismissRequest = { powerOpen = false }) {
+                listOf(
+                    Triple("Bloquear o PC", RemoteProtocol.ACTION_LOCK, "A tela de bloqueio não pode ser controlada pelo Zeus: alguém vai precisar desbloquear no próprio PC."),
+                    Triple("Reiniciar", RemoteProtocol.ACTION_RESTART, "O PC reinicia em 5 segundos. O acesso volta só depois que a conta do Windows for aberta."),
+                    Triple("Desligar", RemoteProtocol.ACTION_SHUTDOWN, "O PC desliga em 5 segundos e não dá para ligar de novo pelo Zeus."),
+                    Triple("Sair da conta", RemoteProtocol.ACTION_SIGN_OUT, "Os programas abertos no PC serão fechados (o que não foi salvo se perde)."),
+                ).forEach { (label, code, warning) ->
+                    DropdownMenuItem(text = { Text(label) }, onClick = {
+                        powerOpen = false
+                        val ok = javax.swing.JOptionPane.showConfirmDialog(
+                            window, warning, "$label (${session.request.name})?",
+                            javax.swing.JOptionPane.OK_CANCEL_OPTION, javax.swing.JOptionPane.WARNING_MESSAGE,
+                        ) == javax.swing.JOptionPane.OK_OPTION
+                        if (ok) session.viewer.send(ViewerMsg.Action(code))
+                    })
+                }
+            }
+        }
         Spacer(Modifier.weight(1f))
         Text(
             buildString {

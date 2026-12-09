@@ -36,7 +36,15 @@ import kotlin.math.roundToInt
  * baixa enquanto a rede estiver congestionada. Com a tela parada, os blocos enviados em qualidade baixa
  * são reenviados nítidos.
  */
-class ScreenHost(private val session: RemoteHostSession) : RemoteHostBackend {
+/** O que o gerenciador de arquivos remoto pode fazer além de listar (implementado pelo [RemoteHub]). */
+interface RemoteFileActions {
+    /** Manda os arquivos/pastas para quem acessa pela transferência do Zeus; devolve um aviso para mostrar. */
+    fun fetch(viewer: zeus.core.remote.RemoteViewerInfo, paths: List<String>): String
+    /** Próximos arquivos recebidos desse aparelho vão para [path] (null = pasta de recebidos). */
+    fun uploadTo(viewer: zeus.core.remote.RemoteViewerInfo, path: String?)
+}
+
+class ScreenHost(private val session: RemoteHostSession, private val files: RemoteFileActions? = null) : RemoteHostBackend {
     companion object {
         const val TILE = 64
         const val SHARP_QUALITY = 92
@@ -122,8 +130,22 @@ class ScreenHost(private val session: RemoteHostSession) : RemoteHostBackend {
             }
             ViewerMsg.Refresh -> { forceFull = true; wake() }
             is ViewerMsg.Action -> systemAction(msg.code)
+            is ViewerMsg.ListDir -> background { session.send(RemoteFiles.list(msg.req, msg.path)) }
+            is ViewerMsg.OpenPath -> background {
+                session.send(HostMsg.Notice(if (RemoteFiles.open(msg.path)) "Aberto no PC" else "Não foi possível abrir no PC"))
+            }
+            is ViewerMsg.Fetch -> background {
+                val f = files
+                session.send(HostMsg.Notice(if (f == null) "Este PC não envia arquivos" else f.fetch(session.viewer, msg.paths)))
+            }
+            is ViewerMsg.UploadTo -> files?.uploadTo(session.viewer, msg.path.ifBlank { null })
             else -> Unit
         }
+    }
+
+/** Tarefas que podem demorar (pastas grandes, disco lento) não seguram o mouse e o teclado. */
+    private fun background(block: () -> Unit) {
+        thread(name = "zeus-remote-files", isDaemon = true) { runCatching(block) }
     }
 
     /** Bloquear, reiniciar, desligar ou sair da conta, pedido por quem está acessando. */
