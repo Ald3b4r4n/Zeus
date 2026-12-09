@@ -29,6 +29,7 @@ O Zeus manda arquivos e pastas do **PC para o celular** e do **celular para o PC
 - ✅ **Você aprova**: todo envio pede confirmação do outro lado. Dá para marcar um aparelho como confiável.
 - 📤 **Integra com o Android**: “Compartilhar → Zeus” a partir da Galeria, do Gerenciador de arquivos etc.
 - 🧹 **Sem lixo**: se a transferência falhar ou for cancelada, os arquivos incompletos são apagados.
+- 🖥️ **Acesso remoto** (2.0): veja e controle o PC pelo celular ou por outro PC, como TeamViewer/AnyDesk, **sem limite de tempo** e de **qualquer rede** (4G/5G inclusive) com o Tailscale gratuito. Protegido por senha e criptografado.
 
 ## Download
 
@@ -64,6 +65,42 @@ No cartão da transferência, **⏸ pausa** e **▶ continua**, dos dois lados (
 **PC:** ao abrir (e a cada 6 horas), o Zeus procura versão nova no GitHub e mostra um aviso no topo. Clique em **Atualizar**: ele baixa o instalador, confere o SHA-256 publicado na release, pausa as transferências em andamento, fecha, instala por cima na mesma pasta e abre de novo; as transferências continuam de onde pararam. A tela **Sobre** (ⓘ) mostra a versão, as novidades e o contato do desenvolvedor.
 
 **Android:** ao abrir, o app procura versão nova no GitHub e avisa no topo da tela. Toque em **ⓘ → Baixar e instalar**: o Android baixa o APK (com progresso na notificação, mesmo fora do app), o Zeus confere o SHA-256 publicado na release, o pacote, a versão e a assinatura, e abre o instalador. Na primeira vez o Android pede para permitir que o Zeus instale apps. A tela **Sobre** também mostra a versão, as novidades e o contato do desenvolvedor.
+
+### 6. Acesso remoto (controlar o PC de longe)
+
+O Zeus 2.0 mostra a tela do PC no celular (ou em outro PC) e deixa você usar mouse e teclado, como o TeamViewer e o AnyDesk, mas sem conta, sem servidor de terceiros e **sem derrubar a conexão** depois de alguns minutos.
+
+**No PC que vai ser acessado**
+1. Clique em **Acesso remoto** (no topo da janela), crie uma **senha** (mínimo 8 caracteres) e deixe **Permitir acesso a este PC** ligado.
+2. Ligue **Iniciar o Zeus com o Windows**, para o PC estar sempre pronto (o Zeus abre minimizado na bandeja).
+3. Deixe o PC ligado e logado. Enquanto alguém acessa, aparece uma faixa vermelha com **Encerrar acesso**, e a bandeja avisa quem entrou.
+
+**No celular (ou no outro PC)**
+1. Na lista de aparelhos, toque em **Acessar** ao lado do PC (no Windows, é o ícone de tela ao lado do nome).
+2. Digite a senha na primeira vez. Depois o aparelho lembra (até a senha do PC ser trocada).
+
+**Gestos no celular**
+
+| Modo touchpad (padrão) | Toque direto |
+|---|---|
+| Arrastar um dedo move o cursor | Tocar clica onde você tocou |
+| Toque = clique; dois dedos tocando = botão direito | Segurar = botão direito |
+| Toque e depois arraste = arrastar segurando | Arrastar = arrastar segurando |
+| Dois dedos arrastando = rolar | Dois dedos = rolar (com zoom, move a imagem) |
+| Pinça = zoom (a imagem acompanha o cursor) | Pinça = zoom |
+
+Em **Teclado** abre o teclado do celular (acentos saem certos). Em **Mais**: teclas especiais (Ctrl, Alt, Shift e Win ficam “presos” até a próxima tecla, para fazer Ctrl+C, Win+R…; Esc, Tab, setas, F1–F12), colar no PC o texto copiado no celular, enviar arquivos para o PC, Gerenciador de Tarefas, Menu Iniciar, escolher o monitor e a qualidade. O que você copia no PC vai para a área de transferência do celular, e vice-versa.
+
+**Fora de casa (4G/5G ou outra rede): Tailscale**
+
+O Zeus funciona na rede local. Para acessar de qualquer lugar, use o **[Tailscale](https://tailscale.com/download)**, uma VPN privada gratuita para uso pessoal que liga os seus aparelhos diretamente, com criptografia, mesmo atrás do CGNAT da operadora:
+1. Instale o Tailscale **no PC** e **no celular** e entre com a **mesma conta** nos dois. No celular, deixe a VPN do Tailscale ligada.
+2. Pronto. O Zeus do PC lê a lista de aparelhos do Tailscale e os chama, então o PC aparece no celular com “via Tailscale” mesmo fora de casa. Se não aparecer, use **Adicionar pelo IP** com o IP `100.x.y.z` do PC, que aparece no app do Tailscale e em **Acesso remoto** no Zeus do PC.
+3. No Android, para a VPN não cair: *Configurações → Apps → Tailscale → Economia de bateria → Sem restrições*.
+
+Nos dados móveis o Zeus usa **economia de dados** sozinho (imagem menor e menos quadros, em torno de 0,5 a 1,5 GB por hora de uso). Dá para trocar em **Mais → qualidade**.
+
+**Limites**: o Zeus não vê nem controla a **tela de bloqueio** do Windows, as janelas de **UAC** (“Deseja permitir que este app faça alterações?”) nem programas abertos **como administrador**. Isso exige um serviço do sistema e fica para uma versão futura. Acessar o **celular** a partir do PC também.
 
 ## Velocidade: o que esperar e como tirar o máximo
 
@@ -129,8 +166,12 @@ O Zeus segura o Wi-Fi e a CPU acordados durante a transferência. Algumas versõ
 
 Especificação detalhada do protocolo: [`core/src/main/kotlin/zeus/core/Protocol.kt`](core/src/main/kotlin/zeus/core/Protocol.kt).
 
+- **Acesso remoto** (tipo de conexão 4 na mesma porta TCP 52525): autenticação por senha com **SRP-6a** (grupo de 2048 bits do RFC 3526, SHA-256, PBKDF2 na senha). A senha nunca trafega, o PC guarda só o verificador e quem está no meio do caminho não consegue testar senhas fora da conexão. As duas pontas se provam uma à outra e, a partir daí, tudo vai cifrado com **AES-256-GCM** (chaves derivadas por HKDF). Imagem: o PC captura a tela (GDI), compara em blocos de 64 px com o último quadro enviado e manda só os retângulos que mudaram, em JPEG; no máximo 2 quadros sem confirmação, então em rede lenta os quadros intermediários são pulados em vez de acumular atraso. Mouse e teclado entram pelo `SendInput` do Windows (texto como Unicode). Especificação: [`core/.../remote/RemoteProtocol.kt`](core/src/main/kotlin/zeus/core/remote/RemoteProtocol.kt).
+
 ### Segurança
-O Zeus foi feito para a **sua rede doméstica**. Para máxima velocidade, os dados **não são criptografados**: qualquer pessoa na mesma rede com um sniffer conseguiria ver o conteúdo. Ninguém consegue **enviar** nada sem você aceitar (a não ser que você tenha marcado o aparelho como confiável). Evite usar em redes públicas (café, aeroporto).
+**Transferência de arquivos**: foi feita para a **sua rede doméstica**. Para máxima velocidade, os arquivos **não são criptografados**: qualquer pessoa na mesma rede com um sniffer conseguiria ver o conteúdo. Ninguém consegue **enviar** nada sem você aceitar (a não ser que você tenha marcado o aparelho como confiável). Evite usar em redes públicas (café, aeroporto). Pelo Tailscale, tudo já vai criptografado pela VPN.
+
+**Acesso remoto**: é **desligado por padrão** e exige a senha criada no PC. Tudo é cifrado (AES-256-GCM), inclusive na rede local. Depois de 5 senhas erradas seguidas o PC bloqueia novas tentativas por 5 minutos e avisa na bandeja. Os últimos acessos ficam registrados em **Acesso remoto**. Quem entra com a senha também pode mandar arquivos para o PC sem confirmação, só enquanto a sessão estiver aberta.
 
 ## Por que Kotlin
 
@@ -166,8 +207,10 @@ Para gerar os ícones a partir de uma nova arte: `python art/make_icons.py camin
 
 ```
 core/      Protocolo, descoberta, motor de transferência e CLI (Kotlin/JVM, compartilhado)
-android/   App Android (Jetpack Compose, serviço em primeiro plano, MediaStore)
+core/…/remote/  Acesso remoto: SRP, canal AES-GCM, mensagens, servidor e visualizador
+android/   App Android (Jetpack Compose, serviço em primeiro plano, MediaStore, tela de acesso remoto)
 desktop/   App Windows/Linux (Compose Multiplatform, bandeja, arrastar e soltar, firewall)
+desktop/…/remote/  Captura de tela e SendInput (JNA), janela de acesso, Tailscale
 art/       Arte do ícone e script que gera ICO/PNG/ícone adaptativo
 ```
 

@@ -8,6 +8,17 @@ data class ChangelogEntry(val version: String, val date: String, val notes: List
 
 val CHANGELOG = listOf(
     ChangelogEntry(
+        "2.0.0", "2026-12-09",
+        listOf(
+            "Acesso remoto: veja e controle o PC pelo celular ou por outro PC, com mouse, teclado, rolagem, vários monitores e área de transferência compartilhada.",
+            "De qualquer rede, inclusive 4G/5G, usando o Tailscale (gratuito). Os aparelhos do Tailscale aparecem sozinhos na lista.",
+            "Sem limite de tempo: a sessão não cai sozinha e, se a rede oscilar, reconecta sozinha.",
+            "Protegido por senha (SRP, a senha nunca trafega) e criptografado de ponta a ponta (AES-256-GCM). Bloqueia depois de 5 senhas erradas.",
+            "No celular: modo touchpad ou toque direto, pinça para zoom, teclado com acentos, Ctrl/Alt/Win/F1–F12 e economia de dados automática no 4G/5G.",
+            "PC: \"Iniciar com o Windows\" para deixar o PC sempre pronto para ser acessado; aviso e botão para encerrar quando alguém está acessando.",
+        ),
+    ),
+    ChangelogEntry(
         "1.4.0", "2026-12-09",
         listOf(
             "PC: atualização pelo próprio app. Ao abrir, o Zeus avisa quando sai versão nova; em Atualizar ele baixa o instalador do GitHub, confere o SHA-256, fecha, instala por cima e abre de novo.",

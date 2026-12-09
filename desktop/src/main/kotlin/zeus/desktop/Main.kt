@@ -27,7 +27,9 @@ import zeus.core.ZeusNode
 import javax.imageio.ImageIO
 import javax.swing.UIManager
 
-fun main() {
+fun main(args: Array<String>) {
+    // --tray: aberto junto com o Windows, começa só na bandeja.
+    val startHidden = "--tray" in args
     // Já existe um Zeus aberto? Só traz a janela dele para frente e sai.
     if (SingleInstance.notifyRunningInstance()) return
     SingleInstance.listen()
@@ -47,17 +49,22 @@ fun main() {
     val updater = DesktopUpdater(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO))
     updater.startPeriodicCheck()
 
+    // Acesso remoto: atende quem acessa este PC e acompanha o Tailscale.
+    val hub = zeus.desktop.remote.RemoteHub(node, settings, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO))
+
     val iconImage = Thread.currentThread().contextClassLoader.getResourceAsStream("zeus.png")?.use { ImageIO.read(it) }
     val icon = iconImage?.let { BitmapPainter(it.toComposeImageBitmap()) }
 
     application {
-        var visible by remember { mutableStateOf(true) }
+        var visible by remember { mutableStateOf(!startHidden) }
+        val remoteWindows = remember { androidx.compose.runtime.mutableStateListOf<zeus.desktop.remote.ViewerRequest>() }
         val trayState = rememberTrayState()
         val windowState = rememberWindowState(size = DpSize(1040.dp, 720.dp))
         val scope = rememberCoroutineScope()
 
         fun quit() {
             // Pausa o que estiver em andamento: continua de onde parou ao abrir o Zeus de novo.
+            hub.server.disconnectAll()
             node.pauseAll()
             node.stop()
             exitApplication()
@@ -72,10 +79,28 @@ fun main() {
                 menu = {
                     Item("Abrir Zeus", onClick = { visible = true })
                     Item("Abrir pasta de recebidos", onClick = { openFolder(settings.downloadDir.toString()) })
+                    Item("Encerrar acessos remotos", onClick = { hub.server.disconnectAll() })
                     Separator()
                     Item("Sair", onClick = { quit() })
                 },
             )
+        }
+
+        for (req in remoteWindows) {
+            androidx.compose.runtime.key(req.id) {
+                zeus.desktop.remote.RemoteViewerWindow(req, node.identity, node, settings, onClose = { remoteWindows.remove(req) })
+            }
+        }
+
+        // Avisa na bandeja quando alguém entra ou sai deste PC.
+        LaunchedEffect(Unit) {
+            hub.server.events.collect { e ->
+                when (e) {
+                    is zeus.core.remote.RemoteAccessEvent.Connected -> trayState.sendNotification(Notification("${e.viewer.name} está acessando este PC", "Para encerrar, use \"Encerrar acesso\" no Zeus ou na bandeja."))
+                    is zeus.core.remote.RemoteAccessEvent.Disconnected -> trayState.sendNotification(Notification("Acesso remoto encerrado", "${e.viewer.name} saiu."))
+                    is zeus.core.remote.RemoteAccessEvent.Refused -> if (e.reason == "Senha incorreta") trayState.sendNotification(Notification("Tentativa de acesso recusada", "${e.name} (${e.address}) errou a senha.", Notification.Type.Warning))
+                }
+            }
         }
 
         Window(
@@ -139,11 +164,14 @@ fun main() {
             ZeusApp(
                 node = node, settings = settings, window = window, startError = startError, scope = scope,
                 updater = updater,
+                hub = hub,
+                onOpenRemote = { remoteWindows.add(it) },
                 onUpdate = { release ->
                     updater.download(release) { msi ->
                         // Pausa o que estiver em andamento (continua depois de abrir de novo),
                         // entrega para o script e fecha: o instalador não troca arquivos em uso.
                         updater.launchInstaller(msi)
+                        hub.server.disconnectAll()
                         node.pauseAll()
                         node.stop()
                         kotlin.system.exitProcess(0)

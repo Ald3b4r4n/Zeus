@@ -24,6 +24,7 @@ dependencies {
     implementation(compose.material3)
     implementation(compose.materialIconsExtended)
     implementation(libs.kotlinx.coroutines.swing)
+    implementation(libs.jna.platform)
 }
 
 // Gera a classe com a versão do app a partir do Gradle.
@@ -71,4 +72,19 @@ compose.desktop {
             }
         }
     }
+}
+
+// Teste local do acesso remoto: ./gradlew :desktop:remoteDebug --args="saida.png 5 1920 70"
+tasks.register<JavaExec>("remoteDebug") {
+    group = "verification"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("zeus.desktop.remote.RemoteDebug")
+    jvmArgs("-Dfile.encoding=UTF-8")
+}
+
+tasks.register<JavaExec>("remoteDebugUi") {
+    group = "verification"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("zeus.desktop.remote.RemoteDebugUi")
+    jvmArgs("-Dfile.encoding=UTF-8")
 }

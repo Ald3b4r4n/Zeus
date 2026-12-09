@@ -72,6 +72,9 @@ class ZeusNode(
 ) {
     @Volatile var identity: DeviceIdentity = identity
 
+    /** Atende conexões de acesso remoto (Zeus 2.0). Null = recusa. */
+    @Volatile var remoteHandler: ((SocketChannel, String) -> Unit)? = null
+
     /** Só para testes: espera antes de cada pedaço enviado, para dar tempo de pausar no meio. */
     @Volatile internal var chunkDelayMs: Long = 0
 
@@ -158,6 +161,8 @@ class ZeusNode(
     fun refreshDiscovery() = discovery?.refresh()
     fun addManualPeer(host: String) = discovery?.addManual(host)
     fun removeManualPeer(host: String) = discovery?.removeManual(host)
+    /** Sonda também estes endereços a cada ciclo (aparelhos do Tailscale). */
+    fun setExtraProbeTargets(hosts: List<String>) { discovery?.extraTargets = hosts }
 
     // ------------------------------------------------------------------ API para a interface
 
@@ -615,6 +620,11 @@ class ZeusNode(
                 Protocol.TYPE_CTRL -> {
                     identified.set(true)
                     handleCtrl(ch, host)
+                }
+                Protocol.TYPE_REMOTE -> {
+                    val handler = remoteHandler ?: throw IOException("Acesso remoto desligado")
+                    identified.set(true) // o acesso remoto tem o próprio prazo de autenticação
+                    handler(ch, host)
                 }
                 else -> throw IOException("Tipo de conexão desconhecido")
             }

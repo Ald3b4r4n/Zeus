@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.ScreenShare
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.CreateNewFolder
@@ -57,6 +58,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -100,6 +102,11 @@ import zeus.core.TransferSnapshot
 import zeus.core.TransferStatus
 import zeus.core.ZeusNode
 import zeus.core.collectLocalSources
+import zeus.desktop.remote.RemoteHostDialog
+import zeus.desktop.remote.RemoteHub
+import zeus.desktop.remote.RemotePasswordDialog
+import zeus.desktop.remote.RemoteSessionBanner
+import zeus.desktop.remote.ViewerRequest
 import java.awt.datatransfer.DataFlavor
 import java.awt.dnd.DnDConstants
 import java.awt.dnd.DropTarget
@@ -140,6 +147,8 @@ fun ZeusApp(
     scope: CoroutineScope,
     updater: DesktopUpdater,
     onUpdate: (DesktopRelease) -> Unit,
+    hub: RemoteHub,
+    onOpenRemote: (ViewerRequest) -> Unit,
 ) {
     MaterialTheme(colorScheme = scheme) {
         Surface(color = Bg, modifier = Modifier.fillMaxSize()) {
@@ -147,7 +156,7 @@ fun ZeusApp(
                 StartErrorScreen(startError)
                 return@Surface
             }
-            MainScreen(node, settings, window, scope, updater, onUpdate)
+            MainScreen(node, settings, window, scope, updater, onUpdate, hub, onOpenRemote)
         }
     }
 }
@@ -171,8 +180,17 @@ private fun MainScreen(
     scope: CoroutineScope,
     updater: DesktopUpdater,
     onUpdate: (DesktopRelease) -> Unit,
+    hub: RemoteHub,
+    onOpenRemote: (ViewerRequest) -> Unit,
 ) {
     var showAbout by remember { mutableStateOf(false) }
+    var showRemote by remember { mutableStateOf(false) }
+    var askPasswordFor by remember { mutableStateOf<Peer?>(null) }
+    val remoteSessions by hub.server.sessions.collectAsState()
+
+    fun openRemote(p: Peer, password: String?) {
+        onOpenRemote(ViewerRequest(System.nanoTime(), p.id, p.name, p.host, p.port, password))
+    }
     val peers by node.peers.collectAsState()
     val transfers by node.transfers.collectAsState()
     val offers by node.offers.collectAsState()
@@ -232,8 +250,11 @@ private fun MainScreen(
                 onSettings = { showSettings = true },
                 onAbout = { showAbout = true },
                 onOpenFolder = { openFolder(settings.downloadDir.toString()) },
+                onRemote = { showRemote = true },
+                remoteActive = remoteSessions.isNotEmpty(),
             )
             UpdateBanner(updater, onUpdate = onUpdate, onDetails = { showAbout = true })
+            RemoteSessionBanner(hub)
             if (!firewallOk && Firewall.isWindows && !settings.firewallBannerDismissed) {
                 FirewallBanner(
                     onFix = {
@@ -259,6 +280,9 @@ private fun MainScreen(
                     onRemoveManual = { host ->
                         node.removeManualPeer(host)
                         settings.manualPeers = settings.manualPeers - host
+                    },
+                    onRemote = { p ->
+                        if (settings.remoteKey(p.id) != null) openRemote(p, null) else askPasswordFor = p
                     },
                     modifier = Modifier.width(300.dp).fillMaxHeight(),
                 )
@@ -305,6 +329,12 @@ private fun MainScreen(
 
     if (showAbout) AboutDialog(updater, onUpdate = onUpdate, onClose = { showAbout = false })
 
+    if (showRemote) RemoteHostDialog(hub, settings, onClose = { showRemote = false })
+
+    askPasswordFor?.let { p ->
+        RemotePasswordDialog(p.name, onConnect = { pw -> askPasswordFor = null; openRemote(p, pw) }, onCancel = { askPasswordFor = null })
+    }
+
     if (showSettings) {
         SettingsDialog(
             settings = settings,
@@ -327,7 +357,7 @@ private fun MainScreen(
 }
 
 @Composable
-private fun TopBar(settings: DesktopSettings, ip: String?, version: Int, onSettings: () -> Unit, onAbout: () -> Unit, onOpenFolder: () -> Unit) {
+private fun TopBar(settings: DesktopSettings, ip: String?, version: Int, onSettings: () -> Unit, onAbout: () -> Unit, onOpenFolder: () -> Unit, onRemote: () -> Unit, remoteActive: Boolean) {
     Row(
         Modifier.fillMaxWidth().background(Panel).padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -352,6 +382,12 @@ private fun TopBar(settings: DesktopSettings, ip: String?, version: Int, onSetti
             Icon(Icons.Filled.FolderOpen, null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text("Recebidos")
+        }
+        Spacer(Modifier.width(8.dp))
+        OutlinedButton(onClick = onRemote) {
+            Icon(Icons.Filled.ScreenShare, null, modifier = Modifier.size(18.dp), tint = if (remoteActive) Bad else LocalContentColor.current)
+            Spacer(Modifier.width(8.dp))
+            Text(if (remoteActive) "Em acesso" else "Acesso remoto")
         }
         Spacer(Modifier.width(8.dp))
         IconButton(onClick = onAbout) { Icon(Icons.Filled.Info, "Sobre") }
@@ -422,6 +458,7 @@ private fun PeersPanel(
     onRefresh: () -> Unit,
     onAdd: (String) -> Unit,
     onRemoveManual: (String) -> Unit,
+    onRemote: (Peer) -> Unit,
     modifier: Modifier,
 ) {
     Card(modifier, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
@@ -442,7 +479,12 @@ private fun PeersPanel(
             } else {
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(peers, key = { it.id }) { p ->
-                        PeerRow(p, p.id == selected?.id, onClick = { onSelect(p) }, onRemove = if (p.manual) ({ onRemoveManual(p.host) }) else null)
+                        PeerRow(
+                            p, p.id == selected?.id, onClick = { onSelect(p) },
+                            onRemove = if (p.manual) ({ onRemoveManual(p.host) }) else null,
+                            // Só PCs podem ser acessados (o celular ainda não transmite a tela).
+                            onRemote = if (p.platform != Platforms.ANDROID) ({ onRemote(p) }) else null,
+                        )
                     }
                 }
             }
@@ -465,7 +507,7 @@ private fun PeersPanel(
 }
 
 @Composable
-private fun PeerRow(p: Peer, isSelected: Boolean, onClick: () -> Unit, onRemove: (() -> Unit)?) {
+private fun PeerRow(p: Peer, isSelected: Boolean, onClick: () -> Unit, onRemove: (() -> Unit)?, onRemote: (() -> Unit)?) {
     val border by animateColorAsState(if (isSelected) Gold else Color.Transparent)
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(PanelHi)
@@ -477,7 +519,17 @@ private fun PeerRow(p: Peer, isSelected: Boolean, onClick: () -> Unit, onRemove:
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(p.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (p.manual) "${p.host} · adicionado pelo IP" else p.host, color = Muted, fontSize = 12.sp)
+            Text(
+                when {
+                    p.manual -> "${p.host} · adicionado pelo IP"
+                    NetworkInfo.isTailscale(p.host) -> "${p.host} · via Tailscale"
+                    else -> p.host
+                },
+                color = Muted, fontSize = 12.sp,
+            )
+        }
+        if (onRemote != null) {
+            IconButton(onClick = onRemote, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.ScreenShare, "Acessar este PC", tint = Gold, modifier = Modifier.size(18.dp)) }
         }
         if (onRemove != null) IconButton(onClick = onRemove, modifier = Modifier.size(28.dp)) { Icon(Icons.Filled.Close, "Remover", tint = Muted, modifier = Modifier.size(16.dp)) }
     }

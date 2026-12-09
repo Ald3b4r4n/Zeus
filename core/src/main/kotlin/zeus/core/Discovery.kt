@@ -34,6 +34,14 @@ object NetworkInfo {
         return out.sortedWith(compareBy<LocalAddress> { virtualScore(it.interfaceName) }.thenBy { lanScore(it.address) })
     }
 
+    /** Endereço do Tailscale (100.64.0.0/10, CGNAT usado pela VPN). */
+    fun isTailscale(ip: String): Boolean {
+        val p = ip.split('.')
+        if (p.size != 4 || p[0] != "100") return false
+        val second = p[1].toIntOrNull() ?: return false
+        return second in 64..127
+    }
+
     private fun lanScore(ip: String) = when {
         ip.startsWith("192.168.") -> 0
         ip.startsWith("10.") -> 1
@@ -64,6 +72,8 @@ class Discovery(
     private val manual = ConcurrentHashMap<String, Peer>()
     @Volatile private var socket: DatagramSocket? = null
     @Volatile private var running = false
+    /** Endereços extras sondados a cada ciclo (ex.: aparelhos do Tailscale, que não recebem broadcast). */
+    @Volatile var extraTargets: List<String> = emptyList()
 
     fun start() {
         if (running) return
@@ -133,6 +143,7 @@ class Discovery(
         for (t in targets) runCatching { send(type, t) }
         // Pede resposta também dos aparelhos adicionados pelo IP (redes que bloqueiam broadcast).
         for (m in manual.values) runCatching { send("PROBE", InetAddress.getByName(m.host)) }
+        for (h in extraTargets) runCatching { send("PROBE", InetAddress.getByName(h)) }
     }
 
     private fun announceLoop() {
@@ -166,6 +177,14 @@ class Discovery(
             val port = parts[4].toIntOrNull() ?: continue
             val host = packet.address.hostAddress
             val peer = Peer(id = id, name = parts[6].ifBlank { host }, platform = parts[5], host = host, port = port)
+            val known = discovered[id]
+            if (known != null && NetworkInfo.isTailscale(host) && !NetworkInfo.isTailscale(known.host) &&
+                System.currentTimeMillis() - known.lastSeen < 6_000
+            ) {
+                // Mesmo aparelho na rede local e no Tailscale: a rede local é mais rápida.
+                if (type == "PROBE") runCatching { send("HELLO", packet.address) }
+                continue
+            }
             val old = discovered.put(id, peer)
             if (old == null || old.host != peer.host || old.name != peer.name || old.port != peer.port) publish()
             if (type == "PROBE") runCatching { send("HELLO", packet.address) }

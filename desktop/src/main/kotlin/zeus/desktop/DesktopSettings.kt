@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import zeus.core.NodeSettings
 import zeus.core.Protocol
+import zeus.core.remote.RemoteCredentials
+import zeus.core.remote.SavedRemoteKey
 import java.net.InetAddress
 import java.nio.file.Files
 import java.nio.file.Path
@@ -64,7 +66,38 @@ class DesktopSettings : NodeSettings {
         get() = props.getProperty("trayHintShown") == "true"
         set(v) = set("trayHintShown", v.toString())
 
-    override fun isTrusted(deviceId: String): Boolean = trusted.containsKey(deviceId)
+    // ------------------------------------------------------------------ acesso remoto
+
+    /** Outros aparelhos podem acessar este PC (com a senha). */
+    var remoteEnabled: Boolean
+        get() = props.getProperty("remoteEnabled") == "true"
+        set(v) = set("remoteEnabled", v.toString())
+
+    /** Verificador da senha de acesso remoto (a senha em si não é guardada). */
+    var remoteCredentials: RemoteCredentials?
+        get() = RemoteCredentials.decode(props.getProperty("remoteCredentials"))
+        set(v) = set("remoteCredentials", v?.encode().orEmpty())
+
+    /** Chave salva para entrar em outro PC sem digitar a senha de novo. */
+    fun remoteKey(peerId: String): SavedRemoteKey? = SavedRemoteKey.decode(props.getProperty("remoteKey.$peerId"))
+
+    fun saveRemoteKey(peerId: String, key: SavedRemoteKey) = set("remoteKey.$peerId", key.encode())
+
+    fun forgetRemoteKey(peerId: String) {
+        props.remove("remoteKey.$peerId")
+        save()
+    }
+
+    /** Últimos acessos a este PC (mais recente primeiro). */
+    val remoteLog: List<String>
+        get() = props.getProperty("remoteLog").orEmpty().split('\n').filter { it.isNotBlank() }
+
+    fun logRemote(line: String) = set("remoteLog", (listOf(line.replace('\n', ' ')) + remoteLog).take(40).joinToString("\n"))
+
+    /** Quem está acessando este PC com a senha também pode mandar arquivos sem confirmação. */
+    @Volatile var extraTrust: (String) -> Boolean = { false }
+
+    override fun isTrusted(deviceId: String): Boolean = trusted.containsKey(deviceId) || extraTrust(deviceId)
 
     fun trust(deviceId: String, name: String) {
         trusted = trusted + (deviceId to name)

@@ -42,6 +42,8 @@ object Protocol {
     const val TYPE_DATA: Byte = 2
     /** v2: pedido avulso entre aparelhos (retomar ou cancelar uma transferência pausada). */
     const val TYPE_CTRL: Byte = 3
+    /** Zeus 2.0: acesso remoto (ver zeus.core.remote.RemoteProtocol). */
+    const val TYPE_REMOTE: Byte = 4
     const val CTRL_RESUME: Byte = 1
     const val CTRL_CANCEL: Byte = 2
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.0.0 — 2026-12-09
+
+- **Acesso remoto**: veja e controle o PC pelo celular ou por outro PC. Mouse, teclado (com acentos), rolagem, vários monitores, área de transferência compartilhada e envio de arquivos durante a sessão.
+- **De qualquer rede** (inclusive 4G/5G) com o [Tailscale](https://tailscale.com): o PC lê a lista de aparelhos do Tailscale e os sonda, então o celular e o PC se encontram sozinhos mesmo fora de casa. Na rede local, o endereço local tem preferência.
+- **Sem limite de tempo de sessão**. Se a rede cair, o visualizador reconecta sozinho.
+- **Segurança**: senha de acesso com SRP-6a (a senha não trafega e o PC guarda só um verificador), canal cifrado com AES-256-GCM, bloqueio de 5 minutos depois de 5 senhas erradas, registro dos últimos acessos e faixa vermelha com **Encerrar acesso** enquanto alguém acessa o PC.
+- **Imagem**: só os blocos que mudaram são enviados (JPEG), com controle de fluxo para não acumular atraso em rede lenta e reenvio nítido quando a tela para. Economia de dados automática nos dados móveis.
+- **Android**: modo touchpad (padrão) ou toque direto, pinça para zoom, teclado virtual, barra de teclas especiais (Ctrl, Alt, Shift, Win, Esc, Tab, setas, F1–F12), colar o texto copiado no celular, Gerenciador de Tarefas e Menu Iniciar.
+- **Windows**: janela de acesso a outro PC com tela cheia, escolha de monitor e de qualidade; opção **Iniciar com o Windows** (abre minimizado na bandeja).
+- Limites conhecidos: a tela de bloqueio do Windows, as janelas de UAC e programas abertos como administrador não podem ser controlados (exigiria instalar o Zeus como serviço do sistema). Ver e controlar o **celular** a partir do PC fica para uma próxima versão.
+
 ## 1.4.0 — 2026-12-09
 
 - Windows: atualização pelo próprio app. Ao abrir (e a cada 6 horas) o Zeus procura versão nova no GitHub e mostra um aviso; em **Atualizar** ele baixa o MSI, confere o SHA-256 publicado em `SHA256SUMS.txt`, fecha, instala por cima na mesma pasta e abre de novo.

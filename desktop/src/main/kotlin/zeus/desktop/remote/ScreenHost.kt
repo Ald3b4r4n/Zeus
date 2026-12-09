@@ -1,0 +1,374 @@
+package zeus.desktop.remote
+
+import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.ColorAlphaType
+import org.jetbrains.skia.ColorType
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Image
+import org.jetbrains.skia.ImageInfo
+import org.jetbrains.skia.Rect
+import org.jetbrains.skia.SamplingMode
+import org.jetbrains.skia.Surface
+import zeus.core.remote.HostMsg
+import zeus.core.remote.ImageRect
+import zeus.core.remote.RemoteHostBackend
+import zeus.core.remote.RemoteHostSession
+import zeus.core.remote.RemoteProtocol
+import zeus.core.remote.RemoteScreen
+import zeus.core.remote.ViewerMsg
+import java.awt.Toolkit
+import java.awt.datatransfer.DataFlavor
+import java.awt.datatransfer.StringSelection
+import java.util.Arrays
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+import javax.swing.SwingUtilities
+import kotlin.concurrent.thread
+import kotlin.math.roundToInt
+
+/**
+ * Transmite a tela do PC e aplica o mouse e o teclado de quem está acessando.
+ *
+ * Imagem: captura por GDI, compara em blocos de [TILE] px com o último quadro enviado e manda só os
+ * retângulos que mudaram, em JPEG. No máximo [MAX_IN_FLIGHT] quadros sem confirmação: em rede lenta
+ * os quadros intermediários são pulados em vez de acumular atraso. Com a tela parada, os blocos
+ * enviados em qualidade baixa são reenviados nítidos.
+ */
+class ScreenHost(private val session: RemoteHostSession) : RemoteHostBackend {
+    companion object {
+        const val TILE = 64
+        const val MAX_IN_FLIGHT = 2
+        const val SHARP_QUALITY = 92
+    }
+
+    @Volatile private var config = ViewerMsg.Config(1920, 1080, 70, 30)
+    @Volatile private var screens: List<RemoteScreen> = Win.screens()
+    @Volatile private var screenIndex = 0
+    @Volatile private var forceFull = true
+    @Volatile private var sendInfo = true
+    @Volatile private var running = true
+    @Volatile private var lastInputAt = 0L
+    @Volatile private var frameW = 1
+    @Volatile private var frameH = 1
+    private val acked = AtomicInteger(0)
+    private val sent = AtomicInteger(0)
+    @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
+    private val wakeLock = Object()
+    private val heldKeys = ConcurrentHashMap.newKeySet<Int>()
+    private val heldButtons = ConcurrentHashMap.newKeySet<Int>()
+    @Volatile private var clipboardFromViewer: String? = null
+
+    private val screen: RemoteScreen get() = screens.getOrElse(screenIndex) { screens.first() }
+
+    init {
+        thread(name = "zeus-remote-capture", isDaemon = true) { guarded { captureLoop() } }
+        thread(name = "zeus-remote-cursor", isDaemon = true) { guarded { cursorLoop() } }
+        thread(name = "zeus-remote-clipboard", isDaemon = true) { guarded { clipboardLoop() } }
+    }
+
+    private inline fun guarded(block: () -> Unit) {
+        try { block() } catch (_: Throwable) { session.close() }
+    }
+
+    private fun wake() = synchronized(wakeLock) { wakeLock.notifyAll() }
+
+    private fun sleep(ms: Long) {
+        if (ms <= 0) return
+        synchronized(wakeLock) { wakeLock.wait(ms) }
+    }
+
+    // ------------------------------------------------------------------ mensagens do visualizador
+
+    override fun onMessage(msg: ViewerMsg) {
+        when (msg) {
+            is ViewerMsg.Config -> {
+                config = msg.copy(
+                    maxWidth = msg.maxWidth.coerceIn(320, 7680), maxHeight = msg.maxHeight.coerceIn(240, 4320),
+                    quality = msg.quality.coerceIn(10, 100), fps = msg.fps.coerceIn(1, 60),
+                )
+                forceFull = true
+                sendInfo = true
+                wake()
+            }
+            is ViewerMsg.Ack -> { acked.accumulateAndGet(msg.seq) { a, b -> maxOf(a, b) }; wake() }
+            is ViewerMsg.MouseMove -> {
+                val s = screen
+                val x = s.x + (msg.x.toLong() * s.width / frameW).toInt().coerceIn(0, s.width - 1)
+                val y = s.y + (msg.y.toLong() * s.height / frameH).toInt().coerceIn(0, s.height - 1)
+                Win.moveTo(x, y)
+                input()
+            }
+            is ViewerMsg.MouseButton -> {
+                if (msg.down) heldButtons += msg.button else heldButtons -= msg.button
+                Win.button(msg.button, msg.down)
+                input()
+            }
+            is ViewerMsg.Wheel -> { Win.wheel(msg.dx, msg.dy); input() }
+            is ViewerMsg.Key -> {
+                if (msg.down) heldKeys += msg.vk else heldKeys -= msg.vk
+                Win.key(msg.vk, msg.down)
+                input()
+            }
+            is ViewerMsg.Text -> { Win.text(msg.text); input() }
+            is ViewerMsg.Clipboard -> setClipboard(msg.text)
+            is ViewerMsg.SelectScreen -> {
+                screens = Win.screens()
+                screenIndex = msg.index.coerceIn(0, screens.lastIndex)
+                forceFull = true
+                sendInfo = true
+                wake()
+            }
+            ViewerMsg.Refresh -> { forceFull = true; wake() }
+            else -> Unit
+        }
+    }
+
+    private fun input() {
+        lastInputAt = System.currentTimeMillis()
+        wake()
+    }
+
+    override fun stop() {
+        running = false
+        // Nada fica "preso" apertado no PC se a conexão cair no meio de um atalho ou arrasto.
+        runCatching { heldKeys.forEach { Win.key(it, false) } }
+        runCatching { heldButtons.forEach { Win.button(it, false) } }
+        heldKeys.clear()
+        heldButtons.clear()
+        wake()
+    }
+
+    // ------------------------------------------------------------------ imagem
+
+    private class Rgn(val x: Int, val y: Int, val w: Int, var h: Int)
+
+    private fun captureLoop() {
+        Win.dpiAware()
+        Win.keepAwake(true)
+        val capture = GdiCapture()
+        var raw = ByteArray(0)
+        var cur = ByteArray(0)
+        var prev = ByteArray(0)
+        var prevValid = false
+        var blurry = BooleanArray(0) // blocos enviados com qualidade baixa
+        var lastCapture = 0L
+        var lastChange = System.currentTimeMillis()
+        var secure = false
+        var scaler: Scaler? = null
+        try {
+            while (running && session.isOpen) {
+                // Controle de fluxo: espera o visualizador confirmar os quadros anteriores.
+                if (sent.get() - acked.get() >= MAX_IN_FLIGHT) { sleep(100); continue }
+
+                val now = System.currentTimeMillis()
+                val cfg = config
+                val interval = 1000L / cfg.fps
+                val idle = now - lastChange > 2_000 && now - lastInputAt > 2_000
+                val wait = lastCapture + (if (idle) maxOf(interval, 120L) else interval) - now
+                if (wait > 0 && !forceFull) { sleep(wait); continue }
+                lastCapture = System.currentTimeMillis()
+
+                if (!Win.inputDesktopAvailable()) {
+                    if (!secure) {
+                        secure = true
+                        session.send(HostMsg.Status(RemoteProtocol.STATUS_SECURE_DESKTOP, "O PC está na tela de bloqueio ou numa janela de permissão do Windows (UAC). O Zeus não consegue ver nem controlar essa tela."))
+                    }
+                    sleep(500)
+                    continue
+                }
+                if (secure) {
+                    secure = false
+                    forceFull = true
+                    session.send(HostMsg.Status(RemoteProtocol.STATUS_OK, ""))
+                }
+
+                val s = screen
+                if (raw.size != s.width * s.height * 4) raw = ByteArray(s.width * s.height * 4)
+                if (!capture.grab(s.x, s.y, s.width, s.height, raw)) { sleep(300); continue }
+
+                val scale = minOf(1.0, cfg.maxWidth.toDouble() / s.width, cfg.maxHeight.toDouble() / s.height)
+                val fw = (s.width * scale).roundToInt().coerceAtLeast(1)
+                val fh = (s.height * scale).roundToInt().coerceAtLeast(1)
+                if (cur.size != fw * fh * 4) {
+                    cur = ByteArray(fw * fh * 4)
+                    prev = ByteArray(fw * fh * 4)
+                    prevValid = false
+                }
+                if (fw == s.width && fh == s.height) {
+                    System.arraycopy(raw, 0, cur, 0, raw.size)
+                } else {
+                    val sc = scaler?.takeIf { it.matches(s.width, s.height, fw, fh) } ?: Scaler(s.width, s.height, fw, fh).also { scaler?.close(); scaler = it }
+                    sc.scale(raw, cur)
+                }
+
+                if (sendInfo || fw != frameW || fh != frameH) {
+                    sendInfo = false
+                    frameW = fw
+                    frameH = fh
+                    session.send(HostMsg.Info(System.getenv("COMPUTERNAME") ?: "PC", screens, screenIndex, fw, fh))
+                    prevValid = false
+                }
+
+                val cols = (fw + TILE - 1) / TILE
+                val rows = (fh + TILE - 1) / TILE
+                if (blurry.size != cols * rows) blurry = BooleanArray(cols * rows)
+                val dirty = BooleanArray(cols * rows)
+                val full = forceFull || !prevValid
+                forceFull = false
+                val count = if (full) { dirty.fill(true); dirty.size } else diff(prev, cur, fw, fh, cols, rows, dirty)
+
+                var quality = cfg.quality
+                if (count == 0) {
+                    // Tela parada: deixa nítido o que foi enviado com qualidade baixa.
+                    if (quality < SHARP_QUALITY && System.currentTimeMillis() - lastChange > 700 && blurry.any { it }) {
+                        System.arraycopy(blurry, 0, dirty, 0, dirty.size)
+                        blurry.fill(false)
+                        quality = SHARP_QUALITY
+                    } else {
+                        continue
+                    }
+                } else {
+                    lastChange = System.currentTimeMillis()
+                    for (i in dirty.indices) if (dirty[i]) blurry[i] = quality < SHARP_QUALITY
+                }
+
+                val regions = if (count > dirty.size * 6 / 10) listOf(Rgn(0, 0, fw, fh)) else merge(dirty, cols, rows, fw, fh)
+                val rects = regions.map { r -> ImageRect(r.x, r.y, r.w, r.h, RemoteProtocol.IMG_JPEG, encode(cur, fw, r, quality)) }
+                val seq = sent.incrementAndGet()
+                session.send(HostMsg.Frame(seq, fw, fh, rects))
+                val t = prev; prev = cur; cur = t
+                prevValid = true
+            }
+        } finally {
+            capture.close()
+            scaler?.close()
+            Win.keepAwake(false)
+        }
+    }
+
+    /** Marca em [out] os blocos diferentes entre [a] e [b]. Devolve quantos. */
+    private fun diff(a: ByteArray, b: ByteArray, w: Int, h: Int, cols: Int, rows: Int, out: BooleanArray): Int {
+        var count = 0
+        for (ty in 0 until rows) {
+            val y0 = ty * TILE
+            val th = minOf(TILE, h - y0)
+            for (tx in 0 until cols) {
+                val x0 = tx * TILE
+                val bytes = minOf(TILE, w - x0) * 4
+                var y = y0
+                var changed = false
+                while (y < y0 + th) {
+                    val off = (y * w + x0) * 4
+                    if (Arrays.mismatch(a, off, off + bytes, b, off, off + bytes) >= 0) { changed = true; break }
+                    y++
+                }
+                if (changed) { out[ty * cols + tx] = true; count++ }
+            }
+        }
+        return count
+    }
+
+    /** Junta blocos vizinhos em retângulos (faixas horizontais que se repetem nas linhas de baixo). */
+    private fun merge(dirty: BooleanArray, cols: Int, rows: Int, w: Int, h: Int): List<Rgn> {
+        val result = ArrayList<Rgn>()
+        var open = HashMap<Long, Rgn>()
+        for (ty in 0 until rows) {
+            val th = minOf(TILE, h - ty * TILE)
+            val next = HashMap<Long, Rgn>()
+            var tx = 0
+            while (tx < cols) {
+                if (!dirty[ty * cols + tx]) { tx++; continue }
+                val start = tx
+                while (tx < cols && dirty[ty * cols + tx]) tx++
+                val key = (start.toLong() shl 32) or tx.toLong()
+                val r = open.remove(key)?.also { it.h += th }
+                    ?: Rgn(start * TILE, ty * TILE, minOf(tx * TILE, w) - start * TILE, th)
+                next[key] = r
+            }
+            result += open.values
+            open = next
+        }
+        result += open.values
+        return result
+    }
+
+    private fun encode(frame: ByteArray, fw: Int, r: Rgn, quality: Int): ByteArray {
+        val tmp = ByteArray(r.w * r.h * 4)
+        for (row in 0 until r.h) System.arraycopy(frame, ((r.y + row) * fw + r.x) * 4, tmp, row * r.w * 4, r.w * 4)
+        val img = Image.makeRaster(ImageInfo(r.w, r.h, ColorType.BGRA_8888, ColorAlphaType.OPAQUE), tmp, r.w * 4)
+        try {
+            return img.encodeToData(EncodedImageFormat.JPEG, quality)?.bytes ?: throw IllegalStateException("JPEG falhou")
+        } finally {
+            img.close()
+        }
+    }
+
+    /** Reduz a imagem com filtro de qualidade (texto legível no celular). */
+    private class Scaler(val sw: Int, val sh: Int, val dw: Int, val dh: Int) : AutoCloseable {
+        private val dstInfo = ImageInfo(dw, dh, ColorType.BGRA_8888, ColorAlphaType.OPAQUE)
+        private val surface = Surface.makeRaster(dstInfo)
+        private val bitmap = Bitmap().apply { allocPixels(dstInfo) }
+
+        fun matches(a: Int, b: Int, c: Int, d: Int) = a == sw && b == sh && c == dw && d == dh
+
+        fun scale(src: ByteArray, dst: ByteArray) {
+            val img = Image.makeRaster(ImageInfo(sw, sh, ColorType.BGRA_8888, ColorAlphaType.OPAQUE), src, sw * 4)
+            try {
+                surface.canvas.drawImageRect(img, Rect.makeWH(sw.toFloat(), sh.toFloat()), Rect.makeWH(dw.toFloat(), dh.toFloat()), SamplingMode.MITCHELL, null, true)
+            } finally {
+                img.close()
+            }
+            surface.readPixels(bitmap, 0, 0)
+            val px = bitmap.readPixels(dstInfo, dw * 4, 0, 0) ?: return
+            System.arraycopy(px, 0, dst, 0, minOf(px.size, dst.size))
+        }
+
+        override fun close() {
+            surface.close()
+            bitmap.close()
+        }
+    }
+
+    // ------------------------------------------------------------------ cursor e área de transferência
+
+    private fun cursorLoop() {
+        Win.dpiAware()
+        var last: HostMsg.Cursor? = null
+        while (running && session.isOpen) {
+            val c = Win.cursor()
+            if (c != null) {
+                val s = screen
+                val inside = c.x >= s.x && c.y >= s.y && c.x < s.x + s.width && c.y < s.y + s.height
+                val msg = HostMsg.Cursor(
+                    ((c.x - s.x).toLong() * frameW / s.width).toInt(),
+                    ((c.y - s.y).toLong() * frameH / s.height).toInt(),
+                    c.shape, c.visible && inside,
+                )
+                if (msg != last) { session.send(msg); last = msg }
+            }
+            Thread.sleep(33)
+        }
+    }
+
+    private fun readClipboard(): String? = runCatching {
+        val cb = Toolkit.getDefaultToolkit().systemClipboard
+        if (cb.isDataFlavorAvailable(DataFlavor.stringFlavor)) cb.getData(DataFlavor.stringFlavor) as? String else null
+    }.getOrNull()
+
+    private fun setClipboard(text: String) {
+        clipboardFromViewer = text
+        SwingUtilities.invokeLater { runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null) } }
+    }
+
+    private fun clipboardLoop() {
+        var lastSeen = readClipboard()
+        while (running && session.isOpen) {
+            Thread.sleep(800)
+            val now = readClipboard() ?: continue
+            if (now == lastSeen) continue
+            lastSeen = now
+            if (now == clipboardFromViewer || now.length > RemoteProtocol.MAX_TEXT / 4) continue
+            session.send(HostMsg.Clipboard(now))
+        }
+    }
+}

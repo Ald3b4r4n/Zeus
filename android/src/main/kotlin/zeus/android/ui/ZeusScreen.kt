@@ -194,6 +194,7 @@ fun ZeusScreen(activity: MainActivity) {
     val scope = rememberCoroutineScope()
 
     var target by remember { mutableStateOf<Peer?>(null) }
+    var remotePasswordFor by remember { mutableStateOf<Peer?>(null) }
     var showSettings by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
     val update by app.update.collectAsState()
@@ -240,6 +241,13 @@ fun ZeusScreen(activity: MainActivity) {
         if (showAbout) {
             Surface(color = Bg, modifier = Modifier.fillMaxSize()) { AboutScreen(activity, onBack = { showAbout = false }) }
             return@MaterialTheme
+        }
+        remotePasswordFor?.let { p ->
+            zeus.android.remote.RemotePasswordDialog(
+                p.name,
+                onConnect = { pw -> remotePasswordFor = null; zeus.android.remote.RemoteActivity.open(activity, p, pw) },
+                onCancel = { remotePasswordFor = null },
+            )
         }
         Surface(color = Bg, modifier = Modifier.fillMaxSize()) {
             LazyColumn(
@@ -300,6 +308,11 @@ fun ZeusScreen(activity: MainActivity) {
                         onRemove = if (p.manual) ({
                             node.removeManualPeer(p.host)
                             settings.manualPeers = settings.manualPeers - p.host
+                        }) else null,
+                        // Acesso remoto: só PCs (o celular ainda não transmite a tela).
+                        onRemote = if (p.platform != Platforms.ANDROID) ({
+                            if (settings.remoteKey(p.id) != null) zeus.android.remote.RemoteActivity.open(activity, p, null)
+                            else remotePasswordFor = p
                         }) else null,
                     )
                 }
@@ -418,7 +431,7 @@ private fun Banner(text: String, action: String, onAction: () -> Unit) {
 }
 
 @Composable
-private fun PeerCard(peer: Peer, onClick: () -> Unit, onRemove: (() -> Unit)?) {
+private fun PeerCard(peer: Peer, onClick: () -> Unit, onRemove: (() -> Unit)?, onRemote: (() -> Unit)?) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel).clickable(onClick = onClick).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -429,9 +442,19 @@ private fun PeerCard(peer: Peer, onClick: () -> Unit, onRemove: (() -> Unit)?) {
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(peer.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (peer.manual) "${peer.host} · adicionado pelo IP" else peer.host, color = Muted, fontSize = 12.sp)
+            Text(
+                when {
+                    peer.manual -> "${peer.host} · adicionado pelo IP"
+                    zeus.core.NetworkInfo.isTailscale(peer.host) -> "${peer.host} · via Tailscale"
+                    else -> peer.host
+                },
+                color = Muted, fontSize = 12.sp,
+            )
         }
         if (onRemove != null) IconButton(onClick = onRemove) { Icon(Icons.Filled.Close, "Remover", tint = Muted) }
+        if (onRemote != null) {
+            TextButton(onClick = onRemote) { Text("Acessar", color = Gold, fontWeight = FontWeight.SemiBold) }
+        }
         Icon(ZIcons.Up, null, tint = Gold, modifier = Modifier.size(20.dp))
     }
 }

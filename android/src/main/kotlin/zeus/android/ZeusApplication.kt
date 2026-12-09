@@ -153,6 +153,21 @@ class AndroidSettings(context: Context) : NodeSettings {
         get() = prefs.getString("downloadTree", null)?.takeIf { it.isNotBlank() }
         set(v) = edit { if (v == null) remove("downloadTree") else putString("downloadTree", v) }
 
+    /** Chave para entrar num PC sem digitar a senha de acesso remoto de novo. */
+    fun remoteKey(peerId: String): zeus.core.remote.SavedRemoteKey? = zeus.core.remote.SavedRemoteKey.decode(prefs.getString("remoteKey.$peerId", null))
+    fun saveRemoteKey(peerId: String, key: zeus.core.remote.SavedRemoteKey) = edit { putString("remoteKey.$peerId", key.encode()) }
+    fun forgetRemoteKey(peerId: String) = edit { remove("remoteKey.$peerId") }
+
+    /** Acesso remoto: true = toque direto (toca onde clica); false = touchpad (dedo move o cursor). */
+    var remoteDirectTouch: Boolean
+        get() = prefs.getBoolean("remoteDirectTouch", false)
+        set(v) = edit { putBoolean("remoteDirectTouch", v) }
+
+    /** Qualidade do acesso remoto: "auto", "high" ou "saver". */
+    var remoteQuality: String
+        get() = prefs.getString("remoteQuality", "auto") ?: "auto"
+        set(v) = edit { putString("remoteQuality", v) }
+
     override fun isTrusted(deviceId: String): Boolean = trusted.containsKey(deviceId)
     fun trust(id: String, name: String) { trusted = trusted + (id to name) }
     fun untrust(id: String) { trusted = trusted - id }
