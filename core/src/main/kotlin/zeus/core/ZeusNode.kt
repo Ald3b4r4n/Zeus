@@ -836,9 +836,11 @@ class ZeusNode(
     /** Apaga os parciais de um recebimento pausado e o encerra. */
     private fun discardReceive(job: ReceiveJob, status: TransferStatus, message: String?) {
         if (status == TransferStatus.CANCELLED) job.t.cancelled = true
-        job.t.finish(status, message)
+        // Apaga parciais e estado salvo antes de publicar o status final.
         job.abortAll()
-        if (forgetReceive(job)) onFinished(job.t)
+        val first = forgetReceive(job)
+        job.t.finish(status, message)
+        if (first) onFinished(job.t)
     }
 
     /** Tira o recebimento das listas; false se outra thread já tinha feito isso. */

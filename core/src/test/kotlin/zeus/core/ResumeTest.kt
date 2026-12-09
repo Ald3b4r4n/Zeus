@@ -80,7 +80,10 @@ class ResumeTest {
             if (cond()) return
             Thread.sleep(5)
         }
-        fail("Tempo esgotado esperando: $what")
+        val state = nodes.joinToString(" | ") { n ->
+            "  porta ${n.boundPort}: " + n.transfers.value.joinToString { "${it.direction} ${it.status} ${it.bytesDone}/${it.totalBytes} note=${it.note} erro=${it.error}" }
+        }
+        fail("Tempo esgotado esperando: $what | $state")
     }
 
     private fun ZeusNode.only(): TransferSnapshot = transfers.value.single()
