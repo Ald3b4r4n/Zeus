@@ -48,7 +48,11 @@ class ResumeTest {
     private fun senderNode() = ZeusNode(
         DeviceIdentity("tx", "Remetente", "test"), LocalDirSinkProvider { root.resolve("unused") }, settings,
         tcpPort = 0, enableDiscovery = false, stateDir = root.resolve("state-tx"),
-    ).also { it.start(); nodes += it }
+    ).also {
+        // Em loopback rápido (CI no Linux) os 320 MB terminariam antes de o teste conseguir pausar.
+        it.chunkDelayMs = 250
+        it.start(); nodes += it
+    }
 
     private fun writeRandom(p: Path, size: Long, seed: Int) {
         Files.createDirectories(p.parent)

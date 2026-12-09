@@ -72,6 +72,9 @@ class ZeusNode(
 ) {
     @Volatile var identity: DeviceIdentity = identity
 
+    /** Só para testes: espera antes de cada pedaço enviado, para dar tempo de pausar no meio. */
+    @Volatile internal var chunkDelayMs: Long = 0
+
     private val discovery: Discovery? = if (enableDiscovery) Discovery({ this.identity }, { boundPort }, udpPort) else null
     val peers: StateFlow<List<Peer>> = discovery?.peers ?: MutableStateFlow(emptyList())
 
@@ -533,6 +536,7 @@ class ZeusNode(
                     val i = next.getAndIncrement()
                     if (i >= chunks.size) break
                     val c = chunks[i]
+                    if (chunkDelayMs > 0) Thread.sleep(chunkDelayMs)
                     header.clear()
                     header.putInt(c.file).putLong(c.offset).putInt(c.length).flip()
                     ch.writeFully(header)
