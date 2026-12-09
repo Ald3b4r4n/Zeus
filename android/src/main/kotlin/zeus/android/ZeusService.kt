@@ -67,7 +67,7 @@ class ZeusService : Service() {
         scope.launch { node.events.collect { onEvent(it) } }
         scope.launch {
             combine(node.transfers, node.offers) { t, _ -> t }.collect { transfers ->
-                val active = transfers.filter { !it.status.finished }
+                val active = transfers.filter { it.status.active }
                 holdLocks(active.isNotEmpty())
                 val now = System.currentTimeMillis()
                 if (now - lastProgressUpdate >= 1000 || active.isEmpty()) {

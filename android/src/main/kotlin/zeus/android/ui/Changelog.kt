@@ -8,6 +8,15 @@ data class ChangelogEntry(val version: String, val date: String, val notes: List
 
 val CHANGELOG = listOf(
     ChangelogEntry(
+        "1.2.0", "2026-12-09",
+        listOf(
+            "Pausar e continuar transferências, dos dois lados (botões ⏸ e ▶ no cartão da transferência).",
+            "Continua de onde parou: só os pedaços que faltam são enviados de novo, mesmo depois de fechar o app.",
+            "Queda do Wi-Fi não perde mais a transferência: ela pausa e o Zeus tenta de novo sozinho até o outro aparelho voltar.",
+            "Atualizar o Zeus no meio de uma transferência: ela pausa antes de instalar e continua sozinha depois da atualização.",
+        ),
+    ),
+    ChangelogEntry(
         "1.1.0", "2026-12-09",
         listOf(
             "Atualização pelo próprio app: em Sobre, toque em Baixar e instalar quando sair versão nova. O Zeus baixa o APK do GitHub, confere o SHA-256 e a assinatura e abre o instalador do Android.",

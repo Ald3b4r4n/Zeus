@@ -21,6 +21,13 @@ import java.nio.channels.SocketChannel
  * ... dados nas conexões de dados ...
  * Resultado final (destinatário -> remetente): byte OK/FAIL, str mensagem
  *
+ * v2 (retomada), acréscimos:
+ *   OFFER termina com: str chaveDeRetomada, long tamanhoDoPedaço, int portaTcpDoRemetente
+ *   Resposta de aceite traz: int n, n x int índiceGlobalDoPedaçoJáRecebido
+ *   Resultado pode ser PAUSED: str motivo, byte remetenteTentaDeNovoSozinho
+ *   Pedaço = CHUNK_SIZE bytes de um arquivo (um quadro por pedaço); índice global segue planChunks.
+ *   TYPE_CTRL: str idDeQuemPede, str chave, byte CTRL_RESUME/CTRL_CANCEL (sem resposta)
+ *
  * Conexão de dados (remetente -> destinatário), N em paralelo:
  *   int MAGIC, byte VERSION, byte TYPE_DATA, long sessionId,
  *   então quadros: int índiceArquivo, long offset, int tamanho, <bytes>
@@ -28,14 +35,29 @@ import java.nio.channels.SocketChannel
  */
 object Protocol {
     const val MAGIC: Int = 0x5A455553 // "ZEUS"
-    const val VERSION: Byte = 1
+    /** v2 = v1 + retomada (chave de retomada, pedaços já recebidos, pausa e mensagens de controle). */
+    const val VERSION: Byte = 2
+    const val VERSION_1: Byte = 1
     const val TYPE_OFFER: Byte = 1
     const val TYPE_DATA: Byte = 2
+    /** v2: pedido avulso entre aparelhos (retomar ou cancelar uma transferência pausada). */
+    const val TYPE_CTRL: Byte = 3
+    const val CTRL_RESUME: Byte = 1
+    const val CTRL_CANCEL: Byte = 2
 
     const val DECISION_REJECT: Byte = 0
     const val DECISION_ACCEPT: Byte = 1
     const val RESULT_FAIL: Byte = 0
     const val RESULT_OK: Byte = 1
+    /** v2: o destinatário pausou; segue str motivo, byte tentarDeNovoSozinho. */
+    const val RESULT_PAUSED: Byte = 2
+
+    /** Intervalo entre as tentativas automáticas de retomar uma transferência interrompida. */
+    const val RETRY_INTERVAL_MS = 5_000L
+    /** Transferências pausadas há mais tempo que isso são descartadas. */
+    const val RESUME_MAX_AGE_MS = 7L * 24 * 3600 * 1000
+    /** De quanto em quanto tempo o destinatário grava em disco os pedaços já recebidos. */
+    const val RESUME_SAVE_INTERVAL_MS = 2_000L
 
     const val TCP_PORT = 52525
     const val UDP_PORT = 52526

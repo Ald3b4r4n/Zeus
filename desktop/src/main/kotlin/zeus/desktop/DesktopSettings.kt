@@ -16,6 +16,8 @@ import java.util.UUID
 class DesktopSettings : NodeSettings {
     private val dir: Path = Paths.get(System.getenv("APPDATA") ?: System.getProperty("user.home"), "Zeus")
     private val file: Path = dir.resolve("settings.properties")
+    /** Estado das transferências pausadas, para continuar depois de fechar ou atualizar o Zeus. */
+    val resumeDir: Path get() = dir.resolve("resume")
     private val props = Properties()
 
     private val _version = MutableStateFlow(0)

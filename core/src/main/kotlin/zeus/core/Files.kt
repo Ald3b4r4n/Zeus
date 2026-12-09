@@ -15,6 +15,23 @@ interface FileSource {
     val relativePath: String
     val size: Long
     fun open(): FileChannel
+    /** Como reencontrar este arquivo depois de reiniciar o app (null = só nesta execução). */
+    val locator: String? get() = null
+}
+
+/** Recria um [FileSource] a partir do [FileSource.locator] salvo, se o arquivo ainda existir igual. */
+fun interface SourceResolver {
+    fun resolve(locator: String, relativePath: String, size: Long): FileSource?
+}
+
+/** Resolve os locators "file:" de [LocalFileSource]. */
+object LocalSourceResolver : SourceResolver {
+    override fun resolve(locator: String, relativePath: String, size: Long): FileSource? {
+        if (!locator.startsWith("file:")) return null
+        val p = java.nio.file.Paths.get(locator.removePrefix("file:"))
+        if (!Files.isRegularFile(p) || !Files.isReadable(p) || Files.size(p) != size) return null
+        return LocalFileSource(p, relativePath)
+    }
 }
 
 /** Destino de um arquivo recebido. Escritas posicionais concorrentes são permitidas. */
@@ -24,10 +41,18 @@ interface FileSink {
     fun commit(): String
     /** Chamado em falha ou cancelamento: apaga o arquivo parcial. */
     fun abort()
+    /** Como reabrir o arquivo parcial depois de reiniciar o app (null = não dá para retomar). */
+    val locator: String? get() = null
+    /** Pausa: fecha o arquivo mas mantém o que já foi gravado. */
+    fun suspend() { runCatching { channel.close() } }
 }
 
 fun interface SinkProvider {
     fun create(relativePath: String, size: Long): FileSink
+    /** Reabre um parcial de [FileSink.locator] para continuar gravando; null se ele sumiu. */
+    fun reopen(locator: String, relativePath: String, size: Long): FileSink? = null
+    /** Apaga um parcial que não vai mais ser retomado. */
+    fun discard(locator: String) {}
 }
 
 object PathSanitizer {
@@ -50,6 +75,7 @@ object PathSanitizer {
 class LocalFileSource(private val file: Path, override val relativePath: String) : FileSource {
     override val size: Long = Files.size(file)
     override fun open(): FileChannel = FileChannel.open(file, StandardOpenOption.READ)
+    override val locator: String = "file:" + file.toAbsolutePath()
 }
 
 /** Monta a lista de envio a partir de arquivos e pastas locais, preservando a estrutura das pastas. */
@@ -89,6 +115,23 @@ class LocalDirSinkProvider(private val baseDir: () -> Path) : SinkProvider {
         return LocalSink(partial.first, final, partial.second)
     }
 
+    override fun reopen(locator: String, relativePath: String, size: Long): FileSink? {
+        val (partial, final) = parse(locator) ?: return null
+        if (!Files.isRegularFile(partial)) return null
+        val ch = runCatching { FileChannel.open(partial, StandardOpenOption.WRITE) }.getOrNull() ?: return null
+        return LocalSink(partial, final, ch)
+    }
+
+    override fun discard(locator: String) {
+        parse(locator)?.let { runCatching { Files.deleteIfExists(it.first) } }
+    }
+
+    private fun parse(locator: String): Pair<Path, Path>? {
+        val parts = locator.split('|')
+        if (parts.size != 2) return null
+        return runCatching { java.nio.file.Paths.get(parts[0]) to java.nio.file.Paths.get(parts[1]) }.getOrNull()
+    }
+
     private fun openPartial(final: Path): Pair<Path, FileChannel> {
         var n = 0
         while (true) {
@@ -104,6 +147,8 @@ class LocalDirSinkProvider(private val baseDir: () -> Path) : SinkProvider {
     }
 
     private class LocalSink(val partial: Path, var final: Path, override val channel: FileChannel) : FileSink {
+        override val locator: String get() = "$partial|$final"
+
         override fun commit(): String {
             channel.close()
             val dest = uniquePath(final)

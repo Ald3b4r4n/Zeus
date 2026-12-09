@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
@@ -117,6 +118,12 @@ internal object ZIcons {
         path(fill = androidx.compose.ui.graphics.SolidColor(Color.White)) {
             moveTo(13.5f, 1.5f); lineTo(4.5f, 13.5f); lineTo(10.5f, 13.5f); lineTo(9f, 22.5f)
             lineTo(18f, 10.5f); lineTo(12f, 10.5f); close()
+        }
+    }.build()
+    val Pause: ImageVector = ImageVector.Builder("pause", 24.dp, 24.dp, 24f, 24f).apply {
+        path(fill = androidx.compose.ui.graphics.SolidColor(Color.White)) {
+            moveTo(6f, 5f); lineTo(10f, 5f); lineTo(10f, 19f); lineTo(6f, 19f); close()
+            moveTo(14f, 5f); lineTo(18f, 5f); lineTo(18f, 19f); lineTo(14f, 19f); close()
         }
     }.build()
     val Up: ImageVector = arrow(up = true)
@@ -289,7 +296,13 @@ fun ZeusScreen(activity: MainActivity) {
                         }
                     }
                     items(transfers, key = { it.id }) { t ->
-                        TransferCard(t, onCancel = { node.cancel(t.id) }, onOpen = { openDownloads(activity) })
+                        TransferCard(
+                            t,
+                            onCancel = { node.cancel(t.id) },
+                            onPause = { node.pause(t.id) },
+                            onResume = { node.resume(t.id) },
+                            onOpen = { openDownloads(activity) },
+                        )
                     }
                 }
             }
@@ -409,7 +422,7 @@ private fun AddByIp(onAdd: (String) -> Unit) {
 }
 
 @Composable
-private fun TransferCard(t: TransferSnapshot, onCancel: () -> Unit, onOpen: () -> Unit) {
+private fun TransferCard(t: TransferSnapshot, onCancel: () -> Unit, onPause: () -> Unit, onResume: () -> Unit, onOpen: () -> Unit) {
     val send = t.direction == Direction.SEND
     val accent = if (send) Indigo else Gold
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel).padding(14.dp)) {
@@ -422,6 +435,11 @@ private fun TransferCard(t: TransferSnapshot, onCancel: () -> Unit, onOpen: () -
                 Text(t.title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text((if (send) "Para " else "De ") + t.peerName + " · " + Format.bytes(t.totalBytes), color = Muted, fontSize = 12.sp, maxLines = 1)
             }
+            if (t.status == TransferStatus.PAUSED) {
+                IconButton(onClick = onResume) { Icon(Icons.Filled.PlayArrow, "Continuar", tint = Gold) }
+            } else if (t.status.active && t.resumable) {
+                IconButton(onClick = onPause) { Icon(ZIcons.Pause, "Pausar", tint = Muted, modifier = Modifier.size(20.dp)) }
+            }
             when {
                 !t.status.finished -> IconButton(onClick = onCancel) { Icon(Icons.Filled.Close, "Cancelar", tint = Muted) }
                 t.status == TransferStatus.DONE && !send -> TextButton(onClick = onOpen) { Text("Abrir") }
@@ -433,7 +451,11 @@ private fun TransferCard(t: TransferSnapshot, onCancel: () -> Unit, onOpen: () -
         LinearProgressIndicator(
             progress = { t.progress },
             modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-            color = if (t.status == TransferStatus.FAILED) Bad else accent,
+            color = when (t.status) {
+                TransferStatus.FAILED -> Bad
+                TransferStatus.PAUSED -> Muted
+                else -> accent
+            },
             trackColor = Bg,
         )
         Spacer(Modifier.height(6.dp))
@@ -451,6 +473,7 @@ private fun TransferCard(t: TransferSnapshot, onCancel: () -> Unit, onOpen: () -
             TransferStatus.FAILED -> "Falhou: ${t.error ?: "erro"}" to Bad
             TransferStatus.CANCELLED -> "Cancelado" to Muted
             TransferStatus.REJECTED -> (t.error ?: "Recusado") to Bad
+            TransferStatus.PAUSED -> "${Format.bytes(t.bytesDone)} de ${Format.bytes(t.totalBytes)} · ${t.note ?: "Pausado"}" to Gold
         }
         Text(text, color = color, fontSize = 12.sp)
     }

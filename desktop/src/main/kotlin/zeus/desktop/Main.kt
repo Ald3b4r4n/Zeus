@@ -38,6 +38,7 @@ fun main() {
         identity = DeviceIdentity(settings.deviceId, settings.deviceName, Platforms.currentDesktop()),
         sinks = LocalDirSinkProvider { settings.downloadDir },
         settings = settings,
+        stateDir = settings.resumeDir,
     )
     val startError = runCatching { node.start() }.exceptionOrNull()?.message
     settings.manualPeers.forEach { node.addManualPeer(it) }
@@ -52,6 +53,8 @@ fun main() {
         val scope = rememberCoroutineScope()
 
         fun quit() {
+            // Pausa o que estiver em andamento: continua de onde parou ao abrir o Zeus de novo.
+            node.pauseAll()
             node.stop()
             exitApplication()
         }

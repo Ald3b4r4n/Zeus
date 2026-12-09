@@ -39,6 +39,9 @@ class ZeusApplication : Application() {
     val update: StateFlow<UpdateUiState> = _update.asStateFlow()
     private var checkedAt = 0L
 
+    /** Estado das transferências pausadas (continua depois de fechar ou atualizar o app). */
+    val resumeDir: java.io.File get() = java.io.File(filesDir, "resume")
+
     override fun onCreate() {
         super.onCreate()
         settings = AndroidSettings(this)
@@ -46,10 +49,21 @@ class ZeusApplication : Application() {
             identity = DeviceIdentity(settings.deviceId, settings.deviceName, Platforms.ANDROID),
             sinks = MediaStoreSinkProvider(this),
             settings = settings,
+            stateDir = resumeDir.toPath(),
+            sourceResolver = AndroidSourceResolver(this),
         )
         SendPreparer.clearCache(this)
         createChannels()
         updateDownloads.restore()
+    }
+
+    /**
+     * Abre o instalador da atualização. Antes pausa as transferências em andamento e salva onde
+     * pararam: depois de atualizar (ou se a instalação for cancelada) elas continuam sozinhas.
+     */
+    suspend fun installUpdate(apk: java.io.File) {
+        if (node.busy) withContext(Dispatchers.IO) { node.pauseAll() }
+        updateInstaller.install(apk)
     }
 
     /**

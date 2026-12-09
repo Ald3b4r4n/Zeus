@@ -36,6 +36,9 @@ import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PauseCircle
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
@@ -251,7 +254,14 @@ private fun MainScreen(node: ZeusNode, settings: DesktopSettings, window: Compos
                             if (files.isNotEmpty()) { lastDir = files.first().parentFile; sendFiles(files) }
                         },
                     )
-                    TransfersPanel(transfers, onCancel = { node.cancel(it) }, onClear = { node.clearFinished() }, modifier = Modifier.weight(1f))
+                    TransfersPanel(
+                        transfers,
+                        onCancel = { node.cancel(it) },
+                        onPause = { node.pause(it) },
+                        onResume = { node.resume(it) },
+                        onClear = { node.clearFinished() },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         }
@@ -465,7 +475,14 @@ private fun DropZone(target: Peer?, streams: Int, dragging: Boolean, onPickFiles
 }
 
 @Composable
-private fun TransfersPanel(transfers: List<TransferSnapshot>, onCancel: (Long) -> Unit, onClear: () -> Unit, modifier: Modifier) {
+private fun TransfersPanel(
+    transfers: List<TransferSnapshot>,
+    onCancel: (Long) -> Unit,
+    onPause: (Long) -> Unit,
+    onResume: (Long) -> Unit,
+    onClear: () -> Unit,
+    modifier: Modifier,
+) {
     Card(modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.fillMaxSize().padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -478,7 +495,7 @@ private fun TransfersPanel(transfers: List<TransferSnapshot>, onCancel: (Long) -
                 }
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 8.dp)) {
-                    items(transfers, key = { it.id }) { TransferRow(it, onCancel) }
+                    items(transfers, key = { it.id }) { TransferRow(it, onCancel, onPause, onResume) }
                 }
             }
         }
@@ -486,7 +503,7 @@ private fun TransfersPanel(transfers: List<TransferSnapshot>, onCancel: (Long) -
 }
 
 @Composable
-private fun TransferRow(t: TransferSnapshot, onCancel: (Long) -> Unit) {
+private fun TransferRow(t: TransferSnapshot, onCancel: (Long) -> Unit, onPause: (Long) -> Unit, onResume: (Long) -> Unit) {
     val (statusText, statusColor, statusIcon) = statusOf(t)
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(PanelHi).padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -502,6 +519,11 @@ private fun TransferRow(t: TransferSnapshot, onCancel: (Long) -> Unit) {
                 )
             }
             if (statusIcon != null) Icon(statusIcon, null, tint = statusColor, modifier = Modifier.size(20.dp))
+            if (t.status == TransferStatus.PAUSED) {
+                IconButton(onClick = { onResume(t.id) }) { Icon(Icons.Filled.PlayArrow, "Continuar", tint = Gold) }
+            } else if (t.status.active && t.resumable) {
+                IconButton(onClick = { onPause(t.id) }) { Icon(Icons.Filled.Pause, "Pausar", tint = Muted) }
+            }
             if (!t.status.finished) {
                 IconButton(onClick = { onCancel(t.id) }) { Icon(Icons.Filled.Close, "Cancelar", tint = Muted) }
             } else if (t.status == TransferStatus.DONE && t.savedTo != null) {
@@ -512,7 +534,12 @@ private fun TransferRow(t: TransferSnapshot, onCancel: (Long) -> Unit) {
         LinearProgressIndicator(
             progress = { t.progress },
             modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-            color = if (t.status == TransferStatus.FAILED) Bad else if (t.direction == Direction.SEND) Indigo else Gold,
+            color = when {
+                t.status == TransferStatus.FAILED -> Bad
+                t.status == TransferStatus.PAUSED -> Muted
+                t.direction == Direction.SEND -> Indigo
+                else -> Gold
+            },
             trackColor = Bg,
         )
         Spacer(Modifier.height(6.dp))
@@ -535,6 +562,10 @@ private fun statusOf(t: TransferSnapshot): StatusView = when (t.status) {
     TransferStatus.FAILED -> StatusView("Falhou: ${t.error ?: "erro desconhecido"}", Bad, Icons.Filled.Error)
     TransferStatus.CANCELLED -> StatusView("Cancelado", Muted, Icons.Filled.Close)
     TransferStatus.REJECTED -> StatusView(t.error ?: "Recusado", Bad, Icons.Filled.Close)
+    TransferStatus.PAUSED -> StatusView(
+        "${Format.bytes(t.bytesDone)} de ${Format.bytes(t.totalBytes)} · ${t.note ?: "Pausado"}",
+        Gold, Icons.Filled.PauseCircle,
+    )
 }
 
 @Composable

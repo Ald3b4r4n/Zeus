@@ -58,9 +58,13 @@ enum class TransferStatus {
     DONE,
     FAILED,
     CANCELLED,
-    REJECTED;
+    REJECTED,
+    /** Parada no meio: os pedaços já recebidos ficam guardados e a transferência continua de onde parou. */
+    PAUSED;
 
-    val finished: Boolean get() = this != WAITING && this != RUNNING
+    val finished: Boolean get() = this == DONE || this == FAILED || this == CANCELLED || this == REJECTED
+    /** Usando a rede agora (aguardando aceite ou transferindo). */
+    val active: Boolean get() = this == WAITING || this == RUNNING
 }
 
 data class TransferSnapshot(
@@ -81,6 +85,10 @@ data class TransferSnapshot(
     val finishedAt: Long?,
     val error: String?,
     val savedTo: String?,
+    /** Situação atual em texto (ex.: "Pausado por você", "Conexão perdida. Tentando de novo…"). */
+    val note: String? = null,
+    /** Pode ser pausada e retomada (os dois aparelhos com Zeus 1.2.0 ou superior). */
+    val resumable: Boolean = false,
 ) {
     val progress: Float get() = if (totalBytes <= 0) (if (status == TransferStatus.DONE) 1f else 0f) else (bytesDone.toDouble() / totalBytes).toFloat().coerceIn(0f, 1f)
     val etaSeconds: Long?
@@ -107,8 +115,11 @@ fun describeFiles(paths: List<String>): String {
 }
 
 object Format {
-    /** Números sempre no padrão brasileiro (1,5 GB), independente do idioma do sistema. */
-    private val ptBR: java.util.Locale = java.util.Locale.forLanguageTag("pt-BR")
+    /**
+     * Números sempre no padrão brasileiro (1,5 GB), independente do idioma do sistema. A vírgula é
+     * posta à mão: o Java embutido no instalador do Windows não traz os dados de idioma pt-BR.
+     */
+    private fun dec(v: Double, digits: Int): String = String.format(java.util.Locale.ROOT, "%.${digits}f", v).replace('.', ',')
 
     /** "1 arquivo", "3 arquivos". */
     fun count(n: Int, singular: String, plural: String): String = "$n ${if (n == 1) singular else plural}"
@@ -119,7 +130,7 @@ object Format {
         var v = b / 1024.0
         var i = 0
         while (v >= 1024 && i < units.lastIndex) { v /= 1024; i++ }
-        return if (v >= 100) String.format(ptBR, "%.0f %s", v, units[i]) else String.format(ptBR, "%.1f %s", v, units[i])
+        return if (v >= 100) "${dec(v, 0)} ${units[i]}" else "${dec(v, 1)} ${units[i]}"
     }
 
     fun speed(bps: Double): String = if (bps <= 0) "—" else bytes(bps.toLong()) + "/s"

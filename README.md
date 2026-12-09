@@ -54,7 +54,13 @@ Baixe a versão mais recente em **[Releases](https://github.com/Ald3b4r4n/Zeus/r
 - **PC → celular**: escolha o celular na lista da esquerda e **arraste arquivos ou pastas para a janela** (ou use **Arquivos ou pastas**, que aceita arquivos e pastas inteiras juntos, com Ctrl/Shift para vários; ou **Escolher pasta**). Aceite no celular. Os arquivos vão para **`Download/Zeus`**.
 - **Celular → PC**: toque no PC na lista → **Arquivos** ou **Pasta**. Ou, em qualquer app, **Compartilhar → Zeus**. Aceite no PC. Os arquivos vão para **`Downloads\Zeus`** (dá para mudar nas configurações).
 
-### 4. Atualizações e Sobre (Android)
+### 4. Pausar e continuar
+No cartão da transferência, **⏸ pausa** e **▶ continua**, dos dois lados (quem envia ou quem recebe). Ao continuar, só os pedaços de 16 MB que ainda faltam são enviados de novo.
+- **Caiu o Wi-Fi, fechou o app ou desligou o PC?** A transferência fica pausada e o Zeus tenta de novo sozinho (a cada poucos segundos) até o outro aparelho voltar. Funciona mesmo depois de reiniciar o app, por até 7 dias.
+- **Saiu atualização no meio de uma transferência?** Pode atualizar: o Zeus pausa antes de abrir o instalador e, depois da atualização, continua de onde parou.
+- Cancelar (✕) apaga a parte já recebida.
+
+### 5. Atualizações e Sobre (Android)
 Ao abrir, o app procura versão nova no GitHub e avisa no topo da tela. Toque em **ⓘ → Baixar e instalar**: o Android baixa o APK (com progresso na notificação, mesmo fora do app), o Zeus confere o SHA-256 publicado na release, o pacote, a versão e a assinatura, e abre o instalador. Na primeira vez o Android pede para permitir que o Zeus instale apps. A tela **Sobre** também mostra a versão, as novidades e o contato do desenvolvedor.
 
 ## Velocidade: o que esperar e como tirar o máximo
@@ -116,6 +122,7 @@ O Zeus segura o Wi-Fi e a CPU acordados durante a transferência. Algumas versõ
 - **Descoberta**: cada aparelho anuncia `ZEUS|1|HELLO|id|porta|plataforma|nome` por broadcast UDP (porta 52526) em todas as sub-redes, a cada 2 s.
 - **Controle** (TCP 52525): o remetente manda a lista de arquivos (caminho relativo + tamanho). O destinatário mostra o pedido; se aceito, responde com o número de conexões.
 - **Dados**: os arquivos são divididos em pedaços de 16 MB distribuídos entre N conexões TCP. O envio usa `FileChannel.transferTo` (zero-copy no kernel); o recebimento grava cada pedaço direto na posição certa do arquivo (`FileChannel.write(buf, posição)`), então as conexões não esperam umas pelas outras.
+- **Retomada** (protocolo v2): cada envio tem uma chave. O destinatário guarda quais pedaços já gravou (em `%APPDATA%\Zeus\resume` no PC, nos arquivos internos do app no Android) e, ao retomar, responde com essa lista; o remetente manda só o resto. Os dois lados se reconectam sozinhos: quem foi interrompido tenta de novo com espera crescente, e quem pausou pode pedir para continuar. Compatível com a versão 1.x (que não tem retomada).
 - **Integridade**: cada arquivo só é finalizado (renomeado de `.zeuspart` no PC, ou liberado no MediaStore do Android) quando todos os bytes chegaram. No fim, o destinatário confirma que gravou tudo. Os caminhos recebidos são saneados (sem `..`, sem caminhos absolutos, sem nomes reservados do Windows).
 
 Especificação detalhada do protocolo: [`core/src/main/kotlin/zeus/core/Protocol.kt`](core/src/main/kotlin/zeus/core/Protocol.kt).
@@ -148,6 +155,7 @@ Requisitos: JDK 17+ e Android SDK (API 37). O Gradle Wrapper baixa o resto.
 # Linha de comando, sem interface
 ./gradlew :core:cli --args="receive C:/Recebidos"
 ./gradlew :core:cli --args="send 192.168.0.20 video.mkv pasta/ --streams 6"
+# --id <nome> mantém a mesma identidade entre execuções (para "Sempre aceitar" do outro lado)
 ```
 
 Para gerar os ícones a partir de uma nova arte: `python art/make_icons.py caminho/da/arte.png` (requer Pillow).

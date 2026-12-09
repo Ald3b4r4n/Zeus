@@ -8,7 +8,7 @@ import kotlin.system.exitProcess
 
 /**
  * Linha de comando sem interface (útil em servidores e para testes):
- *   zeus send <ip[:porta]> <arquivo|pasta>... [--streams N]
+ *   zeus send <ip[:porta]> <arquivo|pasta>... [--streams N] [--id ID]
  *   zeus receive [pasta] [--port N]      (aceita tudo automaticamente)
  */
 object Cli {
@@ -20,12 +20,14 @@ object Cli {
         System.setErr(java.io.PrintStream(java.io.FileOutputStream(java.io.FileDescriptor.err), true, charset))
         val streamsArg = args.indexOf("--streams").takeIf { it >= 0 }?.let { args.getOrNull(it + 1)?.toIntOrNull() }
         val portArg = args.indexOf("--port").takeIf { it >= 0 }?.let { args.getOrNull(it + 1)?.toIntOrNull() }
-        val positional = args.filterIndexed { i, a -> !a.startsWith("--") && (i == 0 || args[i - 1] !in setOf("--streams", "--port")) }
+        // Identidade fixa: permite marcar a CLI como "Sempre aceitar" no outro aparelho.
+        val idArg = args.indexOf("--id").takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }?.takeIf { it.isNotBlank() }
+        val positional = args.filterIndexed { i, a -> !a.startsWith("--") && (i == 0 || args[i - 1] !in setOf("--streams", "--port", "--id")) }
         val settings = object : NodeSettings {
             override val streams = (streamsArg ?: Protocol.DEFAULT_STREAMS).coerceIn(1, Protocol.MAX_STREAMS)
             override fun isTrusted(deviceId: String) = true
         }
-        val me = DeviceIdentity(UUID.randomUUID().toString(), "Zeus CLI (${System.getenv("COMPUTERNAME") ?: "cli"})", Platforms.currentDesktop())
+        val me = DeviceIdentity(idArg ?: UUID.randomUUID().toString(), "Zeus CLI (${System.getenv("COMPUTERNAME") ?: "cli"})", Platforms.currentDesktop())
         when (positional.firstOrNull()) {
             "send" -> {
                 if (positional.size < 3) usage()
@@ -35,6 +37,7 @@ object Cli {
                 val sources = collectLocalSources(positional.drop(2).map { File(it) })
                 if (sources.isEmpty()) { System.err.println("Nada para enviar"); exitProcess(1) }
                 val node = ZeusNode(me, { _, _ -> error("somente envio") }, settings, tcpPort = 0, enableDiscovery = false)
+                node.start() // porta livre: recebe pedidos de retomada e tenta de novo sozinho se a conexão cair
                 val done = CompletableFuture<TransferSnapshot>()
                 val id = node.send(Peer("cli", host, "", host, port), sources) { done.complete(it) }
                 while (!done.isDone) {

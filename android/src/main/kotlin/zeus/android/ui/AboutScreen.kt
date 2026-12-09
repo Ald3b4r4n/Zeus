@@ -52,6 +52,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -193,6 +195,7 @@ private fun UpdatePanel(release: ReleaseInfo) {
         }
     } ?: UpdateDownloads.State.Idle
     var canInstall by remember { mutableStateOf(installer.canInstall()) }
+    val scope = rememberCoroutineScope()
 
     // Volta das configurações (ou do segundo plano): confere a permissão de novo.
     LifecycleResumeEffect(Unit) {
@@ -205,7 +208,7 @@ private fun UpdatePanel(release: ReleaseInfo) {
         val ready = state as? UpdateDownloads.State.Ready ?: return@LaunchedEffect
         if (canInstall && downloads.autoInstalled != ready.version) {
             downloads.autoInstalled = ready.version
-            runCatching { installer.install(ready.apk) }
+            runCatching { app.installUpdate(ready.apk) }
         }
     }
 
@@ -272,8 +275,12 @@ private fun UpdatePanel(release: ReleaseInfo) {
                         Spacer(Modifier.width(8.dp))
                         Text("Arquivo conferido (SHA-256 e assinatura)", fontWeight = FontWeight.Medium, color = Ink, fontSize = 13.sp)
                     }
-                    Text("Confirme a instalação na tela do Android. Configurações e aparelhos confiáveis são mantidos.", fontSize = 13.sp, color = muted)
-                    Button(onClick = { runCatching { installer.install(s.apk) } }, colors = goldButton, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        "Confirme a instalação na tela do Android. Configurações e aparelhos confiáveis são mantidos; " +
+                            "transferências em andamento são pausadas e continuam de onde pararam depois da atualização.",
+                        fontSize = 13.sp, color = muted,
+                    )
+                    Button(onClick = { scope.launch { runCatching { app.installUpdate(s.apk) } } }, colors = goldButton, modifier = Modifier.fillMaxWidth()) {
                         Text("Instalar agora")
                     }
                 }

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.0 — 2026-12-09
+
+- Pausar e continuar transferências, no PC e no Android, dos dois lados (⏸ e ▶ no cartão da transferência).
+- Continua de onde parou: só os pedaços que faltam são enviados de novo, mesmo depois de fechar o app ou reiniciar o PC (até 7 dias).
+- Queda de rede ou do outro aparelho não perde mais a transferência: ela pausa e o Zeus tenta de novo sozinho até o outro lado voltar.
+- Atualizar o Zeus no meio de uma transferência: ela pausa antes de instalar e continua sozinha depois (Android); fechar o Zeus no PC também só pausa.
+- Protocolo v2, compatível com o Zeus 1.x (sem retomada nesse caso).
+- Linha de comando: opção `--id` para manter a mesma identidade entre execuções.
+- Windows: números com vírgula ("1,5 GB") também no Zeus instalado.
+
 ## 1.1.0 — 2026-12-09
 
 - Android: atualização pelo próprio app. Em Sobre → Baixar e instalar: o Zeus baixa o APK da release no GitHub (download pelo Android, continua fora do app), confere SHA-256, pacote, versão e assinatura e abre o instalador.

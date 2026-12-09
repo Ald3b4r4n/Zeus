@@ -13,8 +13,10 @@ import android.webkit.MimeTypeMap
 import zeus.core.FileSink
 import zeus.core.FileSource
 import zeus.core.LocalFileSource
+import zeus.core.LocalSourceResolver
 import zeus.core.PathSanitizer
 import zeus.core.SinkProvider
+import zeus.core.SourceResolver
 import java.io.File
 import java.io.IOException
 import java.nio.channels.FileChannel
@@ -22,10 +24,27 @@ import java.util.UUID
 
 /** Grava os arquivos recebidos em Download/Zeus via MediaStore (sem permissão de armazenamento). */
 class MediaStoreSinkProvider(private val context: Context) : SinkProvider {
-    override fun create(relativePath: String, size: Long): FileSink {
+    private fun place(relativePath: String): Pair<String, String> {
         val segments = PathSanitizer.segments(relativePath)
-        val name = segments.last()
         val dir = (listOf(Environment.DIRECTORY_DOWNLOADS, "Zeus") + segments.dropLast(1)).joinToString("/") + "/"
+        return dir to segments.last()
+    }
+
+    /** Reabre o item pendente (IS_PENDING) de uma transferência pausada, sem apagar o que já foi gravado. */
+    override fun reopen(locator: String, relativePath: String, size: Long): FileSink? {
+        if (!locator.startsWith("content://")) return null
+        val uri = Uri.parse(locator)
+        val (dir, name) = place(relativePath)
+        val pfd = runCatching { context.contentResolver.openFileDescriptor(uri, "rw") }.getOrNull() ?: return null
+        return MediaSink(context.contentResolver, uri, dir, name, ParcelFileDescriptor.AutoCloseOutputStream(pfd).channel)
+    }
+
+    override fun discard(locator: String) {
+        if (locator.startsWith("content://")) runCatching { context.contentResolver.delete(Uri.parse(locator), null, null) }
+    }
+
+    override fun create(relativePath: String, size: Long): FileSink {
+        val (dir, name) = place(relativePath)
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.MIME_TYPE, mimeOf(name))
@@ -41,26 +60,33 @@ class MediaStoreSinkProvider(private val context: Context) : SinkProvider {
             runCatching { resolver.delete(uri, null, null) }
             throw e as? IOException ?: IOException(e.message, e)
         }
-        val channel = ParcelFileDescriptor.AutoCloseOutputStream(pfd).channel
-        return object : FileSink {
-            override val channel: FileChannel = channel
+        return MediaSink(resolver, uri, dir, name, ParcelFileDescriptor.AutoCloseOutputStream(pfd).channel)
+    }
 
-            override fun commit(): String {
-                channel.close()
-                val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
-                resolver.update(uri, done, null, null)
-                val finalName = runCatching {
-                    resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                        if (c.moveToFirst()) c.getString(0) else null
-                    }
-                }.getOrNull() ?: name
-                return dir + finalName
-            }
+    private class MediaSink(
+        private val resolver: ContentResolver,
+        private val uri: Uri,
+        private val dir: String,
+        private val name: String,
+        override val channel: FileChannel,
+    ) : FileSink {
+        override val locator: String = uri.toString()
 
-            override fun abort() {
-                runCatching { channel.close() }
-                runCatching { resolver.delete(uri, null, null) }
-            }
+        override fun commit(): String {
+            channel.close()
+            val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+            resolver.update(uri, done, null, null)
+            val finalName = runCatching {
+                resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) c.getString(0) else null
+                }
+            }.getOrNull() ?: name
+            return dir + finalName
+        }
+
+        override fun abort() {
+            runCatching { channel.close() }
+            runCatching { resolver.delete(uri, null, null) }
         }
     }
 
@@ -79,6 +105,8 @@ class UriSource(
     private val base: ParcelFileDescriptor,
     override val relativePath: String,
     override val size: Long,
+    /** Só quando a permissão de leitura foi guardada (seletor do Android), para retomar após reiniciar. */
+    override val locator: String? = null,
 ) : FileSource {
     override fun open(): FileChannel = ParcelFileDescriptor.AutoCloseInputStream(base.dup()).channel
     fun close() = runCatching { base.close() }
@@ -95,6 +123,18 @@ class LazyUriSource(
         val pfd = resolver.openFileDescriptor(uri, "r") ?: throw IOException("Não foi possível abrir $relativePath")
         return ParcelFileDescriptor.AutoCloseInputStream(pfd).channel
     }
+    override val locator: String = uri.toString()
+}
+
+/** Reencontra os arquivos de um envio pausado depois de reiniciar o app. */
+class AndroidSourceResolver(context: Context) : SourceResolver {
+    private val resolver = context.applicationContext.contentResolver
+    override fun resolve(locator: String, relativePath: String, size: Long): FileSource? {
+        if (!locator.startsWith("content://")) return LocalSourceResolver.resolve(locator, relativePath, size)
+        val uri = Uri.parse(locator)
+        val actual = runCatching { resolver.openFileDescriptor(uri, "r")?.use { it.statSize } }.getOrNull()
+        return if (actual == size) LazyUriSource(resolver, uri, relativePath, size) else null
+    }
 }
 
 /** Lista pronta para envio + limpeza ao final (fecha descritores, apaga cópias temporárias). */
@@ -105,8 +145,19 @@ class PreparedSend(val sources: List<FileSource>, private val onCleanup: () -> U
 object SendPreparer {
     private fun outbox(context: Context) = File(context.cacheDir, "outgoing").apply { mkdirs() }
 
+    /** Apaga cópias temporárias antigas (as recentes podem ser de um envio pausado). */
     fun clearCache(context: Context) {
-        runCatching { outbox(context).deleteRecursively() }
+        val limit = System.currentTimeMillis() - 8L * 24 * 3600 * 1000
+        runCatching { outbox(context).listFiles()?.forEach { if (it.lastModified() < limit) it.delete() } }
+    }
+
+    /** Guarda a permissão de leitura para o envio poder continuar mesmo depois de reiniciar o app. */
+    private fun keepAccess(resolver: ContentResolver, uri: Uri): Boolean = runCatching {
+        resolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }.isSuccess
+
+    private fun releaseAccess(resolver: ContentResolver, uri: Uri) {
+        runCatching { resolver.releasePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
     }
 
     /** Arquivos avulsos (seletor ou compartilhamento). */
@@ -115,13 +166,15 @@ object SendPreparer {
         val sources = ArrayList<FileSource>()
         val temps = ArrayList<File>()
         val usedNames = HashSet<String>()
+        val kept = ArrayList<Uri>()
         for (uri in uris) {
             val meta = queryMeta(resolver, uri)
             var name = PathSanitizer.clean(meta.first ?: uri.lastPathSegment?.substringAfterLast('/') ?: "arquivo")
             name = uniqueName(name, usedNames)
             val pfd = resolver.openFileDescriptor(uri, "r") ?: throw IOException("Não foi possível abrir $name")
             if (pfd.statSize >= 0) {
-                sources += UriSource(pfd, name, pfd.statSize)
+                val persisted = keepAccess(resolver, uri).also { if (it) kept += uri }
+                sources += UriSource(pfd, name, pfd.statSize, if (persisted) uri.toString() else null)
             } else {
                 // Não é arquivo comum (ex.: nuvem): copia para o cache antes de enviar.
                 pfd.close()
@@ -135,6 +188,7 @@ object SendPreparer {
         return PreparedSend(sources) {
             sources.forEach { (it as? UriSource)?.close() }
             temps.forEach { it.delete() }
+            kept.forEach { releaseAccess(resolver, it) }
         }
     }
 
@@ -146,7 +200,8 @@ object SendPreparer {
         val rootName = PathSanitizer.clean(queryMeta(resolver, rootDoc).first ?: "Pasta")
         val sources = ArrayList<FileSource>()
         walk(resolver, treeUri, rootId, rootName, sources)
-        return PreparedSend(sources) {}
+        val kept = keepAccess(resolver, treeUri)
+        return PreparedSend(sources) { if (kept) releaseAccess(resolver, treeUri) }
     }
 
     private fun walk(resolver: ContentResolver, tree: Uri, docId: String, prefix: String, out: MutableList<FileSource>) {
