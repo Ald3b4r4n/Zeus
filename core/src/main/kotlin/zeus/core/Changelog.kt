@@ -1,12 +1,20 @@
-package zeus.android.ui
+package zeus.core
 
 /**
- * Histórico de versões exibido em "Sobre". Ao lançar uma versão, adicione a entrada aqui
- * (mais nova primeiro) e atualize o CHANGELOG.md.
+ * Histórico de versões exibido em "Sobre" (PC e Android). Ao lançar uma versão, adicione a
+ * entrada aqui (mais nova primeiro) e atualize o CHANGELOG.md.
  */
 data class ChangelogEntry(val version: String, val date: String, val notes: List<String>)
 
 val CHANGELOG = listOf(
+    ChangelogEntry(
+        "1.4.0", "2026-12-09",
+        listOf(
+            "PC: atualização pelo próprio app. Ao abrir, o Zeus avisa quando sai versão nova; em Atualizar ele baixa o instalador do GitHub, confere o SHA-256, fecha, instala por cima e abre de novo.",
+            "PC: transferências em andamento são pausadas antes de atualizar e continuam sozinhas depois.",
+            "PC: nova tela Sobre (ⓘ), com versão, novidades e contato do desenvolvedor.",
+        ),
+    ),
     ChangelogEntry(
         "1.3.0", "2026-12-09",
         listOf(

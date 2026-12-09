@@ -79,6 +79,8 @@ import zeus.android.update.UpdateChecker
 import zeus.android.update.UpdateDownloads
 import zeus.android.update.UpdateInstaller
 import zeus.android.zeus
+import zeus.core.CHANGELOG
+import zeus.core.ChangelogEntry
 import java.util.Locale
 
 private const val PORTFOLIO_URL = "https://www.antoniorafael.com.br/"

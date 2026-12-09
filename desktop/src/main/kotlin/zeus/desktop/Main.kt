@@ -43,6 +43,10 @@ fun main() {
     val startError = runCatching { node.start() }.exceptionOrNull()?.message
     settings.manualPeers.forEach { node.addManualPeer(it) }
 
+    // Procura versão nova no GitHub ao abrir e a cada 6 horas.
+    val updater = DesktopUpdater(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO))
+    updater.startPeriodicCheck()
+
     val iconImage = Thread.currentThread().contextClassLoader.getResourceAsStream("zeus.png")?.use { ImageIO.read(it) }
     val icon = iconImage?.let { BitmapPainter(it.toComposeImageBitmap()) }
 
@@ -132,7 +136,20 @@ fun main() {
                 }
             }
 
-            ZeusApp(node = node, settings = settings, window = window, startError = startError, scope = scope)
+            ZeusApp(
+                node = node, settings = settings, window = window, startError = startError, scope = scope,
+                updater = updater,
+                onUpdate = { release ->
+                    updater.download(release) { msi ->
+                        // Pausa o que estiver em andamento (continua depois de abrir de novo),
+                        // entrega para o script e fecha: o instalador não troca arquivos em uso.
+                        updater.launchInstaller(msi)
+                        node.pauseAll()
+                        node.stop()
+                        kotlin.system.exitProcess(0)
+                    }
+                },
+            )
         }
     }
 }

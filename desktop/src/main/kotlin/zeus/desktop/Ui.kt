@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.PlayArrow
@@ -109,14 +110,14 @@ import java.awt.dnd.DropTargetEvent
 import java.io.File
 import javax.swing.JFileChooser
 
-private val Gold = Color(0xFFFFC531)
-private val Indigo = Color(0xFF3DB4F2)
-private val Bg = Color(0xFF0D1120)
-private val Panel = Color(0xFF151B2E)
-private val PanelHi = Color(0xFF1D2540)
-private val Muted = Color(0xFF8D96B5)
-private val Ok = Color(0xFF4ADE80)
-private val Bad = Color(0xFFF87171)
+internal val Gold = Color(0xFFFFC531)
+internal val Indigo = Color(0xFF3DB4F2)
+internal val Bg = Color(0xFF0D1120)
+internal val Panel = Color(0xFF151B2E)
+internal val PanelHi = Color(0xFF1D2540)
+internal val Muted = Color(0xFF8D96B5)
+internal val Ok = Color(0xFF4ADE80)
+internal val Bad = Color(0xFFF87171)
 
 private val scheme = darkColorScheme(
     primary = Gold,
@@ -131,14 +132,22 @@ private val scheme = darkColorScheme(
 )
 
 @Composable
-fun ZeusApp(node: ZeusNode, settings: DesktopSettings, window: ComposeWindow, startError: String?, scope: CoroutineScope) {
+fun ZeusApp(
+    node: ZeusNode,
+    settings: DesktopSettings,
+    window: ComposeWindow,
+    startError: String?,
+    scope: CoroutineScope,
+    updater: DesktopUpdater,
+    onUpdate: (DesktopRelease) -> Unit,
+) {
     MaterialTheme(colorScheme = scheme) {
         Surface(color = Bg, modifier = Modifier.fillMaxSize()) {
             if (startError != null) {
                 StartErrorScreen(startError)
                 return@Surface
             }
-            MainScreen(node, settings, window, scope)
+            MainScreen(node, settings, window, scope, updater, onUpdate)
         }
     }
 }
@@ -155,7 +164,15 @@ private fun StartErrorScreen(message: String) {
 }
 
 @Composable
-private fun MainScreen(node: ZeusNode, settings: DesktopSettings, window: ComposeWindow, scope: CoroutineScope) {
+private fun MainScreen(
+    node: ZeusNode,
+    settings: DesktopSettings,
+    window: ComposeWindow,
+    scope: CoroutineScope,
+    updater: DesktopUpdater,
+    onUpdate: (DesktopRelease) -> Unit,
+) {
+    var showAbout by remember { mutableStateOf(false) }
     val peers by node.peers.collectAsState()
     val transfers by node.transfers.collectAsState()
     val offers by node.offers.collectAsState()
@@ -210,7 +227,13 @@ private fun MainScreen(node: ZeusNode, settings: DesktopSettings, window: Compos
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            TopBar(settings, addresses.firstOrNull()?.address, settingsVersion, onSettings = { showSettings = true }, onOpenFolder = { openFolder(settings.downloadDir.toString()) })
+            TopBar(
+                settings, addresses.firstOrNull()?.address, settingsVersion,
+                onSettings = { showSettings = true },
+                onAbout = { showAbout = true },
+                onOpenFolder = { openFolder(settings.downloadDir.toString()) },
+            )
+            UpdateBanner(updater, onUpdate = onUpdate, onDetails = { showAbout = true })
             if (!firewallOk && Firewall.isWindows && !settings.firewallBannerDismissed) {
                 FirewallBanner(
                     onFix = {
@@ -280,6 +303,8 @@ private fun MainScreen(node: ZeusNode, settings: DesktopSettings, window: Compos
         )
     }
 
+    if (showAbout) AboutDialog(updater, onUpdate = onUpdate, onClose = { showAbout = false })
+
     if (showSettings) {
         SettingsDialog(
             settings = settings,
@@ -302,7 +327,7 @@ private fun MainScreen(node: ZeusNode, settings: DesktopSettings, window: Compos
 }
 
 @Composable
-private fun TopBar(settings: DesktopSettings, ip: String?, version: Int, onSettings: () -> Unit, onOpenFolder: () -> Unit) {
+private fun TopBar(settings: DesktopSettings, ip: String?, version: Int, onSettings: () -> Unit, onAbout: () -> Unit, onOpenFolder: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().background(Panel).padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -329,6 +354,7 @@ private fun TopBar(settings: DesktopSettings, ip: String?, version: Int, onSetti
             Text("Recebidos")
         }
         Spacer(Modifier.width(8.dp))
+        IconButton(onClick = onAbout) { Icon(Icons.Filled.Info, "Sobre") }
         IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, "Configurações") }
     }
 }
@@ -364,7 +390,7 @@ private fun pickToSend(window: ComposeWindow, startDir: File?, foldersOnly: Bool
     return picked.filter { it.exists() }
 }
 
-private fun appLogo(): BitmapPainter? = runCatching {
+internal fun appLogo(): BitmapPainter? = runCatching {
     Thread.currentThread().contextClassLoader.getResourceAsStream("zeus.png")?.use { BitmapPainter(ImageIO.read(it).toComposeImageBitmap()) }
 }.getOrNull()
 

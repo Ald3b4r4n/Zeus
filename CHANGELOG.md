@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0 — 2026-12-09
+
+- Windows: atualização pelo próprio app. Ao abrir (e a cada 6 horas) o Zeus procura versão nova no GitHub e mostra um aviso; em **Atualizar** ele baixa o MSI, confere o SHA-256 publicado em `SHA256SUMS.txt`, fecha, instala por cima na mesma pasta e abre de novo.
+- Windows: transferências em andamento são pausadas antes de atualizar e continuam sozinhas depois.
+- Windows: nova tela **Sobre** (ⓘ), com versão, novidades, contato do desenvolvedor e privacidade.
+- O histórico de versões do Sobre agora é o mesmo no PC e no Android.
+
 ## 1.3.0 — 2026-12-09
 
 - Android: botão **Galeria (fotos e vídeos)** ao enviar, usando o seletor de fotos do sistema, com álbuns e câmera. Não precisa mais navegar pela raiz do armazenamento para achar fotos.

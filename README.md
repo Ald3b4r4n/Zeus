@@ -60,8 +60,10 @@ No cartão da transferência, **⏸ pausa** e **▶ continua**, dos dois lados (
 - **Saiu atualização no meio de uma transferência?** Pode atualizar: o Zeus pausa antes de abrir o instalador e, depois da atualização, continua de onde parou.
 - Cancelar (✕) apaga a parte já recebida.
 
-### 5. Atualizações e Sobre (Android)
-Ao abrir, o app procura versão nova no GitHub e avisa no topo da tela. Toque em **ⓘ → Baixar e instalar**: o Android baixa o APK (com progresso na notificação, mesmo fora do app), o Zeus confere o SHA-256 publicado na release, o pacote, a versão e a assinatura, e abre o instalador. Na primeira vez o Android pede para permitir que o Zeus instale apps. A tela **Sobre** também mostra a versão, as novidades e o contato do desenvolvedor.
+### 5. Atualizações e Sobre
+**PC:** ao abrir (e a cada 6 horas), o Zeus procura versão nova no GitHub e mostra um aviso no topo. Clique em **Atualizar**: ele baixa o instalador, confere o SHA-256 publicado na release, pausa as transferências em andamento, fecha, instala por cima na mesma pasta e abre de novo; as transferências continuam de onde pararam. A tela **Sobre** (ⓘ) mostra a versão, as novidades e o contato do desenvolvedor.
+
+**Android:** ao abrir, o app procura versão nova no GitHub e avisa no topo da tela. Toque em **ⓘ → Baixar e instalar**: o Android baixa o APK (com progresso na notificação, mesmo fora do app), o Zeus confere o SHA-256 publicado na release, o pacote, a versão e a assinatura, e abre o instalador. Na primeira vez o Android pede para permitir que o Zeus instale apps. A tela **Sobre** também mostra a versão, as novidades e o contato do desenvolvedor.
 
 ## Velocidade: o que esperar e como tirar o máximo
 
