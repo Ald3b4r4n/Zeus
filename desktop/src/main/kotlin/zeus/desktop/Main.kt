@@ -1,0 +1,137 @@
+package zeus.desktop
+
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Notification
+import androidx.compose.ui.window.Tray
+import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberTrayState
+import androidx.compose.ui.window.rememberWindowState
+import zeus.core.DeviceIdentity
+import zeus.core.Direction
+import zeus.core.Format
+import zeus.core.LocalDirSinkProvider
+import zeus.core.NodeEvent
+import zeus.core.Platforms
+import zeus.core.TransferStatus
+import zeus.core.ZeusNode
+import javax.imageio.ImageIO
+import javax.swing.UIManager
+
+fun main() {
+    runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
+
+    val settings = DesktopSettings()
+    val node = ZeusNode(
+        identity = DeviceIdentity(settings.deviceId, settings.deviceName, Platforms.currentDesktop()),
+        sinks = LocalDirSinkProvider { settings.downloadDir },
+        settings = settings,
+    )
+    val startError = runCatching { node.start() }.exceptionOrNull()?.message
+    settings.manualPeers.forEach { node.addManualPeer(it) }
+
+    val iconImage = Thread.currentThread().contextClassLoader.getResourceAsStream("zeus.png")?.use { ImageIO.read(it) }
+    val icon = iconImage?.let { BitmapPainter(it.toComposeImageBitmap()) }
+
+    application {
+        var visible by remember { mutableStateOf(true) }
+        val trayState = rememberTrayState()
+        val windowState = rememberWindowState(size = DpSize(1040.dp, 720.dp))
+        val scope = rememberCoroutineScope()
+
+        fun quit() {
+            node.stop()
+            exitApplication()
+        }
+
+        if (icon != null) {
+            Tray(
+                icon = icon,
+                state = trayState,
+                tooltip = "Zeus — ${settings.deviceName}",
+                onAction = { visible = true },
+                menu = {
+                    Item("Abrir Zeus", onClick = { visible = true })
+                    Item("Abrir pasta de recebidos", onClick = { openFolder(settings.downloadDir.toString()) })
+                    Separator()
+                    Item("Sair", onClick = { quit() })
+                },
+            )
+        }
+
+        Window(
+            onCloseRequest = {
+                if (icon == null) {
+                    quit()
+                } else {
+                    visible = false
+                    if (!settings.trayHintShown) {
+                        settings.trayHintShown = true
+                        trayState.sendNotification(Notification("Zeus continua aberto", "O Zeus segue recebendo arquivos na bandeja. Para fechar de vez, use \"Sair\" no ícone da bandeja."))
+                    }
+                }
+            },
+            visible = visible,
+            state = windowState,
+            title = "Zeus",
+            icon = icon,
+        ) {
+            window.minimumSize = java.awt.Dimension(820, 560)
+
+            LaunchedEffect(Unit) {
+                node.events.collect { e ->
+                    when (e) {
+                        is NodeEvent.OfferReceived -> {
+                            visible = true
+                            window.toFront()
+                            if (!window.isFocused) {
+                                trayState.sendNotification(Notification("${e.offer.senderName} quer enviar arquivos", "${e.offer.title} · ${Format.bytes(e.offer.totalBytes)}"))
+                            }
+                        }
+                        is NodeEvent.TransferFinished -> {
+                            val t = e.transfer
+                            if (!window.isFocused || !visible) {
+                                val verb = if (t.direction == Direction.SEND) "Enviado para" else "Recebido de"
+                                when (t.status) {
+                                    TransferStatus.DONE -> trayState.sendNotification(Notification("$verb ${t.peerName}", "${t.title} · ${Format.bytes(t.totalBytes)} · média ${Format.speed(t.averageSpeed)}"))
+                                    TransferStatus.FAILED -> trayState.sendNotification(Notification("Falha na transferência", t.error ?: t.title, Notification.Type.Error))
+                                    else -> Unit
+                                }
+                            }
+                        }
+                        else -> Unit
+                    }
+                }
+            }
+
+            ZeusApp(node = node, settings = settings, window = window, startError = startError, scope = scope)
+        }
+    }
+}
+
+fun openFolder(path: String) {
+    runCatching {
+        val f = java.io.File(path)
+        if (!f.exists()) f.mkdirs()
+        java.awt.Desktop.getDesktop().open(f)
+    }
+}
+
+/** Abre o Explorer com o arquivo selecionado (ou a pasta). */
+fun revealInExplorer(path: String) {
+    val f = java.io.File(path)
+    if (Firewall.isWindows && f.isFile) {
+        runCatching { ProcessBuilder("explorer.exe", "/select,", f.absolutePath).start() }
+    } else {
+        openFolder(if (f.isDirectory) f.path else f.parent ?: f.path)
+    }
+}

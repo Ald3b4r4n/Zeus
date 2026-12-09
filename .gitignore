@@ -1,0 +1,15 @@
+.gradle/
+.kotlin/
+build/
+**/build/
+local.properties
+*.iml
+.idea/
+.vscode/
+captures/
+.DS_Store
+# Assinatura do APK: nunca versionar
+keystore/
+keystore.properties
+*.jks
+*.keystore

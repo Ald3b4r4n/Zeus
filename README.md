@@ -1,0 +1,163 @@
+<p align="center">
+  <img src="art/zeus.png" width="128" alt="Ícone do Zeus">
+</p>
+
+<h1 align="center">Zeus</h1>
+
+<p align="center">
+  <b>Transferência de arquivos via Wi-Fi entre celular Android e computador, nos dois sentidos, na maior velocidade que a sua rede aguenta.</b><br>
+  Sem nuvem, sem cabo USB, sem limite de tamanho.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Ald3b4r4n/Zeus/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/Ald3b4r4n/Zeus?label=download&color=ffc531"></a>
+  <img alt="Android 10+" src="https://img.shields.io/badge/Android-10%2B-3ddc84">
+  <img alt="Windows 10/11" src="https://img.shields.io/badge/Windows-10%2F11-0078d4">
+  <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-7c8cff">
+</p>
+
+---
+
+## O que é
+
+O Zeus manda arquivos e pastas do **PC para o celular** e do **celular para o PC** pela rede local. Os dois só precisam estar no **mesmo roteador**: o PC pode estar no **cabo de rede** e o celular no **Wi-Fi**, sem problema nenhum.
+
+- ⚡ **Rápido de verdade**: várias conexões TCP em paralelo, cópia *zero-copy* (`sendfile`/`TransmitFile`) no envio e buffers grandes. O limite passa a ser o seu Wi-Fi, não o app.
+- ♾️ **Sem limite de tamanho**: arquivos de 100 GB ou pastas com milhares de arquivos. Nada é carregado na memória.
+- 🔁 **Nos dois sentidos**: PC → celular e celular → PC, com pastas e subpastas preservadas.
+- 🔎 **Encontra sozinho**: o PC aparece no celular (e vice-versa) automaticamente. Se a rede bloquear isso, dá para adicionar pelo IP.
+- ✅ **Você aprova**: todo envio pede confirmação do outro lado. Dá para marcar um aparelho como confiável.
+- 📤 **Integra com o Android**: “Compartilhar → Zeus” a partir da Galeria, do Gerenciador de arquivos etc.
+- 🧹 **Sem lixo**: se a transferência falhar ou for cancelada, os arquivos incompletos são apagados.
+
+## Download
+
+Baixe a versão mais recente em **[Releases](https://github.com/Ald3b4r4n/Zeus/releases/latest)**:
+
+| Plataforma | Arquivo | Observação |
+|---|---|---|
+| Windows 10/11 (64 bits) | `Zeus-x.y.z.msi` ou `Zeus-x.y.z.exe` | Instalador. Não precisa de Java (já vem embutido). |
+| Android 10 ou superior | `Zeus-x.y.z.apk` | Permita “instalar apps desconhecidos” para o navegador/gerenciador de arquivos. |
+
+## Como usar
+
+### 1. No PC
+1. Instale e abra o Zeus. Ele fica na **bandeja do sistema** (perto do relógio) e continua recebendo mesmo com a janela fechada. Para sair de vez, clique com o botão direito no ícone da bandeja → **Sair**.
+2. Na primeira vez, o Windows pode perguntar se o Zeus pode usar a rede: marque **Redes privadas** (e **públicas**, se a sua rede de casa estiver como pública) e clique em **Permitir**.
+   Se o celular não achar o PC, use o botão **Liberar** na faixa amarela (ou em ⚙️ Configurações → *Liberar Zeus no Firewall do Windows*). Ele cria as regras do firewall pedindo permissão de administrador.
+
+### 2. No celular
+1. Instale o APK e abra o Zeus. Permita as **notificações** (é por elas que você aceita arquivos com o app em segundo plano). No Android 17 ou superior, permita também o **acesso à rede local**.
+2. O Zeus fica ativo com uma notificação fixa “Zeus pronto para receber”. Para desligar, toque em **Parar Zeus** na notificação.
+
+### 3. Enviando
+- **PC → celular**: escolha o celular na lista da esquerda e **arraste arquivos ou pastas para a janela** (ou use *Escolher arquivos* / *Escolher pasta*). Aceite no celular. Os arquivos vão para **`Download/Zeus`**.
+- **Celular → PC**: toque no PC na lista → **Arquivos** ou **Pasta**. Ou, em qualquer app, **Compartilhar → Zeus**. Aceite no PC. Os arquivos vão para **`Downloads\Zeus`** (dá para mudar nas configurações).
+
+## Velocidade: o que esperar e como tirar o máximo
+
+O Zeus foi feito para não ser o gargalo. Nos testes de loopback do próprio projeto ele passa de 190 MB/s gravando em disco. Na prática, quem manda é o Wi-Fi do celular:
+
+| Conexão do celular | Velocidade real típica |
+|---|---|
+| Wi-Fi 4 (2,4 GHz) | 3 – 10 MB/s |
+| Wi-Fi 5 (5 GHz, 80 MHz) | 40 – 70 MB/s |
+| Wi-Fi 6/6E (5/6 GHz, 160 MHz) | 80 – 150 MB/s |
+
+Dicas:
+- Use a rede **5 GHz ou 6 GHz** do roteador, não a de 2,4 GHz.
+- Deixe o **PC no cabo**: assim o Wi-Fi fica só para o celular.
+- Fique perto do roteador durante transferências grandes.
+- Em ⚙️ Configurações, teste **6 a 8 conexões paralelas** em Wi-Fi 6 (o padrão é 4). Mais conexões ajudam quando o Wi-Fi perde pacotes.
+- Desative VPN no celular ou no PC durante a transferência.
+
+## Problemas comuns
+
+<details>
+<summary><b>O celular não aparece no PC (ou o contrário)</b></summary>
+
+1. Confira se os dois estão no **mesmo roteador**. Rede de convidados (*guest*) e “isolamento de AP” impedem aparelhos de se enxergarem.
+2. No PC, clique em **Liberar** (firewall), como descrito acima.
+3. Desligue VPNs.
+4. Use **Adicionar pelo IP**: o IP do PC aparece no topo da janela do Zeus; o IP do celular aparece no topo do app. Isso funciona mesmo quando a rede bloqueia a descoberta automática.
+</details>
+
+<details>
+<summary><b>“Não foi possível abrir a porta 52525”</b></summary>
+
+Já existe um Zeus aberto (veja a bandeja do sistema) ou outro programa usando a porta TCP 52525.
+</details>
+
+<details>
+<summary><b>A transferência para quando a tela do celular apaga</b></summary>
+
+O Zeus segura o Wi-Fi e a CPU acordados durante a transferência. Algumas versões da MIUI/HyperOS fecham apps em segundo plano mesmo assim. Em *Configurações → Apps → Zeus → Economia de bateria*, escolha **Sem restrições**.
+</details>
+
+## Como funciona
+
+```
+ Celular (Wi-Fi)                         PC (cabo ou Wi-Fi)
+ ┌──────────────┐   UDP 52526 broadcast  ┌──────────────┐
+ │   Zeus app   │ ◀────── HELLO ───────▶ │  Zeus desktop│   descoberta
+ │              │                        │              │
+ │              │ ── TCP: pedido ──────▶ │  [Aceitar?]  │   controle
+ │              │ ◀─ aceito, N conexões ─│              │
+ │              │ ══ TCP #1 ═══════════▶ │              │
+ │              │ ══ TCP #2 ═══════════▶ │  gravação    │   dados em pedaços
+ │              │ ══ TCP #… ═══════════▶ │  posicional  │   de 16 MB, em paralelo
+ │              │ ◀─ OK (tudo gravado) ──│              │
+ └──────────────┘                        └──────────────┘
+```
+
+- **Descoberta**: cada aparelho anuncia `ZEUS|1|HELLO|id|porta|plataforma|nome` por broadcast UDP (porta 52526) em todas as sub-redes, a cada 2 s.
+- **Controle** (TCP 52525): o remetente manda a lista de arquivos (caminho relativo + tamanho). O destinatário mostra o pedido; se aceito, responde com o número de conexões.
+- **Dados**: os arquivos são divididos em pedaços de 16 MB distribuídos entre N conexões TCP. O envio usa `FileChannel.transferTo` (zero-copy no kernel); o recebimento grava cada pedaço direto na posição certa do arquivo (`FileChannel.write(buf, posição)`), então as conexões não esperam umas pelas outras.
+- **Integridade**: cada arquivo só é finalizado (renomeado de `.zeuspart` no PC, ou liberado no MediaStore do Android) quando todos os bytes chegaram. No fim, o destinatário confirma que gravou tudo. Os caminhos recebidos são saneados (sem `..`, sem caminhos absolutos, sem nomes reservados do Windows).
+
+Especificação detalhada do protocolo: [`core/src/main/kotlin/zeus/core/Protocol.kt`](core/src/main/kotlin/zeus/core/Protocol.kt).
+
+### Segurança
+O Zeus foi feito para a **sua rede doméstica**. Para máxima velocidade, os dados **não são criptografados**: qualquer pessoa na mesma rede com um sniffer conseguiria ver o conteúdo. Ninguém consegue **enviar** nada sem você aceitar (a não ser que você tenha marcado o aparelho como confiável). Evite usar em redes públicas (café, aeroporto).
+
+## Por que Kotlin
+
+Uma linguagem só para os dois lados. O protocolo e o motor de transferência (`core/`) são **o mesmo código** no Android e no PC, então não existe o risco de uma ponta interpretar o protocolo diferente da outra. Kotlin é a linguagem nativa do Android e, na JVM, dá acesso direto às APIs de E/S de alto desempenho (`FileChannel.transferTo`, buffers diretos, escrita posicional). A interface usa Jetpack Compose no Android e Compose Multiplatform no Windows. O instalador do PC já embute um runtime Java enxuto (jlink), então o usuário não precisa instalar nada.
+
+## Compilando
+
+Requisitos: JDK 17+ e Android SDK (API 37). O Gradle Wrapper baixa o resto.
+
+```bash
+# Testes do núcleo (envia 345 MB por loopback e confere SHA-256)
+./gradlew :core:test
+
+# APK (debug)
+./gradlew :android:assembleDebug
+# APK assinado: crie keystore.properties na raiz (storeFile, storePassword, keyAlias, keyPassword)
+./gradlew :android:assembleRelease
+
+# App desktop
+./gradlew :desktop:run
+# Instaladores do Windows (MSI e EXE; o WiX é baixado automaticamente)
+./gradlew :desktop:packageMsi :desktop:packageExe
+
+# Linha de comando, sem interface
+./gradlew :core:cli --args="receive C:/Recebidos"
+./gradlew :core:cli --args="send 192.168.0.20 video.mkv pasta/ --streams 6"
+```
+
+Para gerar os ícones a partir de uma nova arte: `python art/make_icons.py caminho/da/arte.png` (requer Pillow).
+
+### Estrutura
+
+```
+core/      Protocolo, descoberta, motor de transferência e CLI (Kotlin/JVM, compartilhado)
+android/   App Android (Jetpack Compose, serviço em primeiro plano, MediaStore)
+desktop/   App Windows/Linux (Compose Multiplatform, bandeja, arrastar e soltar, firewall)
+art/       Ícone (gerado com IA via Aldebaran) e script de conversão
+```
+
+## Licença
+
+[MIT](LICENSE)
