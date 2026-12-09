@@ -14,6 +14,8 @@ import java.math.BigInteger
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketTimeoutException
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /** Como se identificar no PC: a senha digitada ou a chave salva da última vez. */
@@ -61,6 +63,8 @@ class RemoteViewer(
     @Volatile private var closed = false
     @Volatile private var socket: Socket? = null
     @Volatile private var channel: SecureChannel? = null
+    /** Fila de saída da sessão atual. Uma thread própria escreve na rede (o Android proíbe rede na thread da tela). */
+    @Volatile private var outbox: LinkedBlockingQueue<ViewerMsg>? = null
     @Volatile var hostId: String? = null
         private set
 
@@ -74,19 +78,17 @@ class RemoteViewer(
 
     fun close() {
         closed = true
-        runCatching { socket?.close() }
         _state.value = State.Closed
+        val s = socket
+        if (s != null) thread(name = "zeus-remote-close", isDaemon = true) { runCatching { s.close() } }
     }
 
-    /** Envia se estiver conectado; senão descarta (entradas antigas não fazem sentido depois). */
+    /**
+     * Enfileira para enviar se estiver conectado; senão descarta (entradas antigas não fazem
+     * sentido depois). Não bloqueia nem toca na rede: pode ser chamado de qualquer thread.
+     */
     fun send(msg: ViewerMsg) {
-        val ch = channel ?: return
-        val (type, data) = msg.encode()
-        try {
-            ch.send(type, data)
-        } catch (_: IOException) {
-            runCatching { socket?.close() }
-        }
+        outbox?.offer(msg)
     }
 
     fun ack(seq: Int) = send(ViewerMsg.Ack(seq))
@@ -114,6 +116,7 @@ class RemoteViewer(
                 try { Thread.sleep(minOf(attempt, 5) * 1000L) } catch (_: InterruptedException) { break }
             } finally {
                 channel = null
+                outbox = null
                 runCatching { socket?.close() }
             }
         }
@@ -200,18 +203,32 @@ class RemoteViewer(
         val keys = RemoteCrypto.hkdf(k, t, "zeus-remote-keys".toByteArray(), 64)
         val ch = SecureChannel(rawIn, rawOut, sendKey = keys.copyOfRange(0, 32), recvKey = keys.copyOfRange(32, 64))
         s.soTimeout = RemoteProtocol.IDLE_TIMEOUT_MS.toInt()
+        val queue = LinkedBlockingQueue<ViewerMsg>(8192)
+        queue.offer(config)
         channel = ch
+        outbox = queue
         onConnected()
         _state.value = State.Connected(hostName)
-        send(config)
 
-        val pinger = thread(name = "zeus-remote-ping", isDaemon = true) {
+        // Escreve na rede e manda o ping a cada PING_INTERVAL_MS.
+        val writer = thread(name = "zeus-remote-writer", isDaemon = true) {
+            var lastPing = 0L
             try {
                 while (channel === ch && !closed) {
-                    send(ViewerMsg.Ping(System.nanoTime()))
-                    Thread.sleep(RemoteProtocol.PING_INTERVAL_MS)
+                    val now = System.currentTimeMillis()
+                    if (now - lastPing >= RemoteProtocol.PING_INTERVAL_MS) {
+                        lastPing = now
+                        val (type, data) = ViewerMsg.Ping(System.nanoTime()).encode()
+                        ch.send(type, data)
+                    }
+                    val wait = maxOf(1L, RemoteProtocol.PING_INTERVAL_MS - (System.currentTimeMillis() - lastPing))
+                    val msg = queue.poll(wait, TimeUnit.MILLISECONDS) ?: continue
+                    val (type, data) = msg.encode()
+                    ch.send(type, data)
                 }
             } catch (_: InterruptedException) {
+            } catch (_: Throwable) {
+                runCatching { s.close() }
             }
         }
         try {
@@ -225,7 +242,8 @@ class RemoteViewer(
             }
         } finally {
             channel = null
-            pinger.interrupt()
+            outbox = null
+            writer.interrupt()
         }
     }
 }

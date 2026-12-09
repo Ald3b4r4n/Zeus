@@ -8,6 +8,12 @@ data class ChangelogEntry(val version: String, val date: String, val notes: List
 
 val CHANGELOG = listOf(
     ChangelogEntry(
+        "2.0.1", "2026-12-09",
+        listOf(
+            "Android: corrigido o fechamento do app ao abrir o acesso remoto, assim que a tela do PC aparecia.",
+        ),
+    ),
+    ChangelogEntry(
         "2.0.0", "2026-12-09",
         listOf(
             "Acesso remoto: veja e controle o PC pelo celular ou por outro PC, com mouse, teclado, rolagem, vários monitores e área de transferência compartilhada.",

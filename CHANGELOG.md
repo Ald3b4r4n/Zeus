@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.1 — 2026-12-09
+
+- Android: corrigido o fechamento do app ao abrir o acesso remoto, assim que a tela do PC aparecia. O envio de toques, teclas e confirmações agora sai por uma thread própria (o Android não deixa usar a rede na thread da tela).
+
 ## 2.0.0 — 2026-12-09
 
 - **Acesso remoto**: veja e controle o PC pelo celular ou por outro PC. Mouse, teclado (com acentos), rolagem, vários monitores, área de transferência compartilhada e envio de arquivos durante a sessão.
