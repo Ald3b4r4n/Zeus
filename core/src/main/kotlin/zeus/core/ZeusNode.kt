@@ -667,8 +667,9 @@ class ZeusNode(
             // Lado destinatário: o remetente desistiu.
             incoming["$from/$key"]?.let { job ->
                 if (op == Protocol.CTRL_CANCEL) {
-                    if (job.t.status == TransferStatus.PAUSED) discardReceive(job, TransferStatus.CANCELLED, "Cancelado por ${job.senderName}")
-                    else job.t.cancel()
+                    job.t.cancel()
+                    // Se já estava pausado (ou acabou de pausar), apaga os parciais agora.
+                    discardIfCancelled(job)
                 }
             }
         }
@@ -845,6 +846,14 @@ class ZeusNode(
         job.userPaused = byUser
         job.t.markPaused(note)
         persistReceive(job)
+        // O remetente pode ter cancelado enquanto a conexão caía: não fica pausado à toa.
+        discardIfCancelled(job)
+    }
+
+    private fun discardIfCancelled(job: ReceiveJob) = synchronized(job) {
+        if (job.t.cancelled && job.t.status == TransferStatus.PAUSED) {
+            discardReceive(job, TransferStatus.CANCELLED, "Cancelado por ${job.senderName}")
+        }
     }
 
     /** Apaga os parciais de um recebimento pausado e o encerra. */

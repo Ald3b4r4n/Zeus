@@ -25,6 +25,7 @@ class TransferTest {
     private lateinit var inbox: Path
     private lateinit var sender: ZeusNode
     private lateinit var receiver: ZeusNode
+    private lateinit var receiverSinks: LocalDirSinkProvider
     private var trusted = true
     private var streams = 4
 
@@ -38,7 +39,8 @@ class TransferTest {
         root = Files.createTempDirectory("zeus-test")
         inbox = root.resolve("inbox")
         Files.createDirectories(inbox)
-        receiver = ZeusNode(DeviceIdentity("rx", "Recebedor", "test"), LocalDirSinkProvider { inbox }, settings, tcpPort = 0, enableDiscovery = false)
+        receiverSinks = LocalDirSinkProvider { inbox }
+        receiver = ZeusNode(DeviceIdentity("rx", "Recebedor", "test"), receiverSinks, settings, tcpPort = 0, enableDiscovery = false)
         sender = ZeusNode(DeviceIdentity("tx", "Remetente", "test"), LocalDirSinkProvider { root.resolve("unused") }, settings, tcpPort = 0, enableDiscovery = false)
         receiver.start()
         sender.start()
@@ -81,6 +83,23 @@ class TransferTest {
         val done = CompletableFuture<TransferSnapshot>()
         sender.send(peer(), collectLocalSources(files)) { done.complete(it) }
         return done.get(5, TimeUnit.MINUTES)
+    }
+
+    @Test
+    fun destinoEscolhidoPorRemetente() {
+        val chosen = root.resolve("escolhida")
+        Files.createDirectories(chosen)
+        receiverSinks.dirFor = { id -> if (id == "tx") chosen else null }
+        val f = root.resolve("src/nota.txt")
+        writeRandom(f, 1234, 9)
+        assertEquals(TransferStatus.DONE, sendAndWait(listOf(f.toFile())).status)
+        assertEquals(sha(f), sha(chosen.resolve("nota.txt")))
+        assertFalse(Files.exists(inbox.resolve("nota.txt")))
+
+        // Sem destino escolhido, volta para a pasta de recebidos.
+        receiverSinks.dirFor = { null }
+        assertEquals(TransferStatus.DONE, sendAndWait(listOf(f.toFile())).status)
+        assertEquals(sha(f), sha(inbox.resolve("nota.txt")))
     }
 
     @Test

@@ -8,6 +8,15 @@ data class ChangelogEntry(val version: String, val date: String, val notes: List
 
 val CHANGELOG = listOf(
     ChangelogEntry(
+        "2.1.1", "2026-12-09",
+        listOf(
+            "Acesso remoto: se a resolução do PC mudar ou um monitor for ligado ou desligado durante o acesso, a imagem se ajusta sozinha (antes ficava cortada ou distorcida).",
+            "Acesso remoto: correção rara na lista de quem está acessando quando dois aparelhos entram ao mesmo tempo.",
+            "Transferências: se quem envia cancelar no mesmo instante em que a conexão cai, quem recebe agora cancela e apaga os pedaços, em vez de ficar pausado esperando.",
+            "Textos da tela Sobre atualizados para o acesso remoto e o Tailscale.",
+        ),
+    ),
+    ChangelogEntry(
         "2.1.0", "2026-12-09",
         listOf(
             "Acesso remoto: novo gerenciador de arquivos do PC no celular (📁 Arquivos). Navegue pelas pastas do PC, baixe arquivos e pastas para o celular, abra um arquivo no PC ou mande arquivos do celular direto para a pasta aberta.",

@@ -27,6 +27,14 @@ import javax.swing.SwingUtilities
 import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
+/** O que o gerenciador de arquivos remoto pode fazer além de listar (implementado pelo [RemoteHub]). */
+interface RemoteFileActions {
+    /** Manda os arquivos/pastas para quem acessa pela transferência do Zeus; devolve um aviso para mostrar. */
+    fun fetch(viewer: zeus.core.remote.RemoteViewerInfo, paths: List<String>): String
+    /** Próximos arquivos recebidos desse aparelho vão para [path] (null = pasta de recebidos). */
+    fun uploadTo(viewer: zeus.core.remote.RemoteViewerInfo, path: String?)
+}
+
 /**
  * Transmite a tela do PC e aplica o mouse e o teclado de quem está acessando.
  *
@@ -36,14 +44,6 @@ import kotlin.math.roundToInt
  * baixa enquanto a rede estiver congestionada. Com a tela parada, os blocos enviados em qualidade baixa
  * são reenviados nítidos.
  */
-/** O que o gerenciador de arquivos remoto pode fazer além de listar (implementado pelo [RemoteHub]). */
-interface RemoteFileActions {
-    /** Manda os arquivos/pastas para quem acessa pela transferência do Zeus; devolve um aviso para mostrar. */
-    fun fetch(viewer: zeus.core.remote.RemoteViewerInfo, paths: List<String>): String
-    /** Próximos arquivos recebidos desse aparelho vão para [path] (null = pasta de recebidos). */
-    fun uploadTo(viewer: zeus.core.remote.RemoteViewerInfo, path: String?)
-}
-
 class ScreenHost(private val session: RemoteHostSession, private val files: RemoteFileActions? = null) : RemoteHostBackend {
     companion object {
         const val TILE = 64
@@ -143,7 +143,7 @@ class ScreenHost(private val session: RemoteHostSession, private val files: Remo
         }
     }
 
-/** Tarefas que podem demorar (pastas grandes, disco lento) não seguram o mouse e o teclado. */
+    /** Tarefas que podem demorar (pastas grandes, disco lento) não seguram o mouse e o teclado. */
     private fun background(block: () -> Unit) {
         thread(name = "zeus-remote-files", isDaemon = true) { runCatching(block) }
     }
@@ -195,6 +195,7 @@ class ScreenHost(private val session: RemoteHostSession, private val files: Remo
         var adaptive = config.quality
         var adaptiveFor = config
         var lastAdjust = 0L
+        var lastScreensCheck = System.currentTimeMillis()
         try {
             while (running && session.isOpen) {
                 // Controle de fluxo: espera o visualizador confirmar quadros se a rede não escoa mais.
@@ -226,6 +227,20 @@ class ScreenHost(private val session: RemoteHostSession, private val files: Remo
                     secure = false
                     forceFull = true
                     session.send(HostMsg.Status(RemoteProtocol.STATUS_OK, ""))
+                }
+
+                // Resolução mudou ou monitor ligado/desligado: passa a capturar com as medidas novas.
+                if (lastCapture - lastScreensCheck > 2_000) {
+                    lastScreensCheck = lastCapture
+                    val fresh = runCatching { Win.screens() }.getOrNull()?.takeIf { it.isNotEmpty() }
+                    if (fresh != null && fresh != screens) {
+                        val keep = screen
+                        screens = fresh
+                        screenIndex = fresh.indexOfFirst { it.x == keep.x && it.y == keep.y }.takeIf { it >= 0 }
+                            ?: fresh.indexOfFirst { it.primary }.coerceAtLeast(0)
+                        sendInfo = true
+                        forceFull = true
+                    }
                 }
 
                 val s = screen

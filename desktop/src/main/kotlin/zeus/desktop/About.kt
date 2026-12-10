@@ -140,8 +140,8 @@ internal fun AboutDialog(updater: DesktopUpdater, onUpdate: (DesktopRelease) -> 
                     }
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        "Transferência de arquivos entre celular e PC pela rede local, na velocidade máxima e sem limite de tamanho. " +
-                            "Livre e de código aberto: os arquivos vão direto de um aparelho para o outro, sem nuvem e sem coleta de dados.",
+                        "Transferência de arquivos entre celular e PC na velocidade máxima e sem limite de tamanho, e acesso remoto para ver e controlar o PC. " +
+                            "Livre e de código aberto: tudo vai direto de um aparelho para o outro, sem nuvem, sem conta e sem coleta de dados.",
                         color = Color.White, fontSize = 14.sp,
                     )
                     Spacer(Modifier.height(14.dp))
@@ -202,9 +202,9 @@ internal fun AboutDialog(updater: DesktopUpdater, onUpdate: (DesktopRelease) -> 
 
                 Section("Privacidade") {
                     Text(
-                        "Os arquivos vão direto entre os seus aparelhos pela rede local: nada passa por servidor, nuvem ou internet. " +
-                            "A internet só é usada para verificar e baixar atualizações do Zeus no GitHub. " +
-                            "Só aceite envios de aparelhos que você conhece.",
+                        "Arquivos e acesso remoto vão direto entre os seus aparelhos: pela rede local ou, fora de casa, pelo Tailscale (sempre criptografado de ponta a ponta). O Zeus não tem servidor nem nuvem. " +
+                            "O próprio Zeus só usa a internet para verificar e baixar atualizações no GitHub. " +
+                            "Só aceite envios de aparelhos que você conhece e use uma senha forte no acesso remoto.",
                         fontSize = 13.sp, color = Muted,
                     )
                 }

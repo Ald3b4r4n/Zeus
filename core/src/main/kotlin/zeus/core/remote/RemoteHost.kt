@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.DataInputStream
@@ -180,7 +181,7 @@ class RemoteHostServer(
     private fun runSession(ch: SocketChannel, channel: SecureChannel, info: RemoteViewerInfo) {
         val session = RemoteHostSession(info, channel) { runCatching { ch.close() } }
         live[info.sessionId] = session
-        _sessions.value = _sessions.value + info
+        _sessions.update { it + info }
         _events.tryEmit(RemoteAccessEvent.Connected(info))
         val lastRx = AtomicLong(System.currentTimeMillis())
         val idle = timer.scheduleWithFixedDelay({
@@ -206,7 +207,7 @@ class RemoteHostServer(
             session.close()
             runCatching { backend?.stop() }
             live.remove(info.sessionId)
-            _sessions.value = _sessions.value.filter { it.sessionId != info.sessionId }
+            _sessions.update { list -> list.filter { it.sessionId != info.sessionId } }
             _events.tryEmit(RemoteAccessEvent.Disconnected(info, reason))
         }
     }

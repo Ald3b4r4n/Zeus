@@ -622,7 +622,7 @@ private fun Hud(
                 DropdownMenuItem(text = { Text("Colar o texto copiado no celular") }, onClick = { more = false; onPaste() })
                 DropdownMenuItem(text = { Text("Teclas especiais (Ctrl, Alt, F1…)") }, onClick = { more = false; onKeys() })
                 DropdownMenuItem(text = { Text("Arquivos do PC (baixar, abrir, enviar)") }, onClick = { more = false; onPanel(Panel.FILES) })
-                DropdownMenuItem(text = { Text("Enviar arquivos para o PC (Downloads\\Zeus)") }, onClick = { more = false; onSendFiles() })
+                DropdownMenuItem(text = { Text("Enviar arquivos para a pasta de recebidos do PC") }, onClick = { more = false; onSendFiles() })
                 val screens = info?.screens.orEmpty()
                 if (screens.size > 1) screens.forEach { s ->
                     DropdownMenuItem(text = { Text("Ver ${s.name}" + if (s.index == info?.current) " ✓" else "") }, onClick = { more = false; session.viewer.send(ViewerMsg.SelectScreen(s.index)) })

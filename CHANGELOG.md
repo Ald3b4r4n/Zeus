@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.1.1 — 2026-12-09
+
+- Acesso remoto: se a resolução do PC mudar ou um monitor for ligado ou desligado durante o acesso, a imagem se ajusta sozinha (antes ficava cortada ou distorcida).
+- Acesso remoto: correção rara na lista de quem está acessando quando dois aparelhos entram ao mesmo tempo.
+- Transferências: se quem envia cancelar no mesmo instante em que a conexão cai, quem recebe agora cancela e apaga os pedaços, em vez de ficar pausado esperando.
+- Textos da tela Sobre atualizados para o acesso remoto e o Tailscale.
+- Repositório: removido um registro de travamento da JVM publicado por engano; novos ficam fora do Git.
+- Nova lista de pendências em [TODO.md](TODO.md).
+
 ## 2.1.0 — 2026-12-09
 
 - Acesso remoto: **gerenciador de arquivos do PC** no celular (📁 **Arquivos** na barra de cima).

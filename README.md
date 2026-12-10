@@ -96,7 +96,7 @@ O Zeus 2.0 mostra a tela do PC no celular (ou em outro PC) e deixa você usar mo
 - 📁 **Arquivos**: o gerenciador de arquivos do PC. Navegue pelas pastas (Área de Trabalho, Downloads, Documentos… e as unidades), toque num arquivo para **baixar no celular** ou **abrir no PC**, segure para selecionar vários (pastas inteiras também) e use **Enviar do celular para esta pasta** para mandar arquivos direto para a pasta aberta. O Voltar do celular sobe uma pasta. Os downloads usam a transferência do Zeus (rápida e com retomada) e entram sem pedir confirmação enquanto o acesso estiver aberto.
 - **Mais**: modo touchpad ou toque direto, colar o texto copiado no celular, enviar arquivos, monitor, qualidade e “volume do celular controla o PC”.
 
- Em **Teclado** abre o teclado do celular (acentos saem certos) junto com a **barra de teclas**:
+Em **Teclado** abre o teclado do celular (acentos saem certos) junto com a **barra de teclas**:
 - Linha de cima: **Ctrl, Alt, Shift, Win** (um toque vale para a próxima tecla, para fazer Ctrl+C, Win+R…; dois toques prendem a tecla até você tocar de novo), Esc, Tab, Enter, ⌫, Del, setas, Home/End, PgUp/PgDn, Ins, PrtSc, F1–F12.
 - Linha de baixo: atalhos prontos (copiar, colar, recortar, desfazer, refazer, selecionar tudo, salvar, localizar, **Alt+Tab**, fechar janela, área de trabalho, Explorador, Executar, recorte de tela, Gerenciador de Tarefas, abas, zoom e volume). No Alt+Tab o Alt fica preso: toque **Tab** para passar de janela e **Alt** para escolher.
 
@@ -113,7 +113,7 @@ Nos dados móveis a qualidade automática usa imagem um pouco menor (1600 px, at
 
 **Conexão direta**: se o app do Tailscale mostrar a conexão “relay” (passando pelo servidor deles), a imagem funciona, mas com mais atraso. Ligar o **UPnP** no roteador de casa costuma permitir a conexão direta com o celular no 4G/5G.
 
-**Limites**: o Zeus não vê nem controla a **tela de bloqueio** do Windows, as janelas de **UAC** (“Deseja permitir que este app faça alterações?”) nem programas abertos **como administrador**. Isso exige um serviço do sistema e fica para uma versão futura. Acessar o **celular** a partir do PC também.
+**Limites**: o Zeus não vê nem controla a **tela de bloqueio** do Windows, as janelas de **UAC** (“Deseja permitir que este app faça alterações?”) nem programas abertos **como administrador**. Isso exige um serviço do sistema e fica para uma versão futura. Acessar o **celular** a partir do PC também. O que está planejado fica em [TODO.md](TODO.md).
 
 ## Velocidade: o que esperar e como tirar o máximo
 

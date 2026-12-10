@@ -13,3 +13,7 @@ keystore/
 keystore.properties
 *.jks
 *.keystore
+
+# Registros de travamento da JVM
+hs_err_pid*.log
+replay_pid*.log
