@@ -170,6 +170,13 @@ internal class Viewport {
         return Offset(((p.x - o.x) / s).coerceIn(0f, f.width - 1f), ((p.y - o.y) / s).coerceIn(0f, f.height - 1f))
     }
 
+    /** [p] (na tela) está sobre a imagem do PC, com folga de [slack]? */
+    fun contains(p: Offset, f: IntSize, slack: Float): Boolean {
+        val o = originOf(f)
+        val s = scale(f)
+        return p.x >= o.x - slack && p.y >= o.y - slack && p.x <= o.x + f.width * s + slack && p.y <= o.y + f.height * s + slack
+    }
+
     /** Com zoom, a imagem acompanha o cursor ([c] em pixels do PC) quando ele chega perto da borda. */
     fun follow(f: IntSize, c: Offset, margin: Float) {
         if (zoom <= 1.001f) return
@@ -927,14 +934,24 @@ private fun RemoteView(session: AndroidViewerSession, direct: Boolean, vp: Viewp
     var lastTapUp by remember { mutableLongStateOf(0L) }
     val wheelAcc = remember { FloatArray(2) }
 
-    LaunchedEffect(hostCursor) {
+    var localAt by remember { mutableLongStateOf(0L) }
+
+    // As posições que voltam do PC chegam atrasadas: logo depois de um toque elas ainda são de antes
+    // dele e puxariam o cursor para trás. Espera a rede assentar e só então confere com o PC.
+    LaunchedEffect(hostCursor, touching) {
         val c = hostCursor ?: return@LaunchedEffect
-        if (!touching || cursor.x < 0) cursor = Offset(c.x.toFloat(), c.y.toFloat())
+        if (cursor.x >= 0) {
+            if (touching) return@LaunchedEffect
+            val settle = (session.viewer.rtt.value * 2L + 200L).coerceIn(300L, 1500L)
+            delay((localAt + settle - SystemClock.uptimeMillis()).coerceAtLeast(0L))
+        }
+        cursor = Offset(c.x.toFloat(), c.y.toFloat())
     }
 
     fun frameSize(): IntSize? = session.frame?.let { IntSize(it.width, it.height) }
     fun moveTo(p: Offset) {
         cursor = p
+        localAt = SystemClock.uptimeMillis()
         session.viewer.send(ViewerMsg.MouseMove(p.x.toInt(), p.y.toInt()))
     }
     fun click(button: Int) {
@@ -969,9 +986,10 @@ private fun RemoteView(session: AndroidViewerSession, direct: Boolean, vp: Viewp
             dstSize = IntSize((f.width * s).toInt().coerceAtLeast(1), (f.height * s).toInt().coerceAtLeast(1)),
             filterQuality = if (s < 1f) FilterQuality.Medium else FilterQuality.Low,
         )
-        // Cursor do PC (no touchpad, a posição local, para responder na hora), com contorno para aparecer em qualquer fundo.
-        val c = if (!direct && cursor.x >= 0) cursor else hostCursor?.let { Offset(it.x.toFloat(), it.y.toFloat()) }
-        if (c != null && (!direct || hostCursor?.visible != false)) {
+        // Cursor na posição local (no toque direto, a ponta da seta fica exatamente sob o dedo, sem esperar
+        // a rede), com contorno para aparecer em qualquer fundo.
+        val c = cursor.takeIf { it.x >= 0 }
+        if (c != null && (!direct || touching || hostCursor?.visible != false)) {
             val k = 22.dp.toPx() / 30f
             translate(o.x + c.x * s, o.y + c.y * s) {
                 if (hostCursor?.shape == RemoteProtocol.CURSOR_TEXT) {
@@ -1036,13 +1054,15 @@ private suspend fun PointerInputScope.gestures(
             var lastCentroid = Offset.Zero
             val tracker = VelocityTracker()
             val tapThenDrag = !direct && downAt - lastTapUp() < 300
-            if (direct) moveTo(vp.toFrame(start, f))
+            // Toque direto nas faixas pretas em volta da imagem não vira clique na borda do PC.
+            val inside = !direct || vp.contains(start, f, 12f * density)
+            if (direct && inside) moveTo(vp.toFrame(start, f))
 
             while (true) {
                 val next = withTimeoutOrNull(50) { awaitPointerEvent() }
                 if (next == null) {
                     // Segurar sem mexer = botão direito.
-                    if (!moved && !longDone && maxFingers == 1 && SystemClock.uptimeMillis() - downAt > 500) {
+                    if (inside && !moved && !longDone && maxFingers == 1 && SystemClock.uptimeMillis() - downAt > 500) {
                         longDone = true
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         click(RemoteProtocol.BTN_RIGHT)
@@ -1065,7 +1085,7 @@ private suspend fun PointerInputScope.gestures(
                     val c = pressed[0]
                     val d = c.positionChange()
                     if (!moved && (c.position - start).getDistance() > slop) moved = true
-                    if (moved && !longDone) {
+                    if (moved && !longDone && inside) {
                         if (direct) {
                             if (!dragging) {
                                 dragging = true
@@ -1113,7 +1133,7 @@ private suspend fun PointerInputScope.gestures(
 
             // Dedos levantaram.
             if (dragging) button(RemoteProtocol.BTN_LEFT, false)
-            else if (!moved && !longDone) {
+            else if (!moved && !longDone && inside) {
                 when (maxFingers) {
                     1 -> {
                         val b = tapButton()

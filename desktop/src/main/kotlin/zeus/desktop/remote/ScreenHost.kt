@@ -103,9 +103,10 @@ class ScreenHost(private val session: RemoteHostSession, private val files: Remo
             }
             is ViewerMsg.Ack -> { flow.onAck(msg.seq); wake() }
             is ViewerMsg.MouseMove -> {
+                // Centro do pixel da imagem (reduzida) -> pixel da tela.
                 val s = screen
-                val x = s.x + (msg.x.toLong() * s.width / frameW).toInt().coerceIn(0, s.width - 1)
-                val y = s.y + (msg.y.toLong() * s.height / frameH).toInt().coerceIn(0, s.height - 1)
+                val x = s.x + ((msg.x * 2L + 1) * s.width / (frameW * 2L)).toInt().coerceIn(0, s.width - 1)
+                val y = s.y + ((msg.y * 2L + 1) * s.height / (frameH * 2L)).toInt().coerceIn(0, s.height - 1)
                 Win.moveTo(x, y)
                 input()
             }

@@ -17,3 +17,7 @@ keystore.properties
 # Registros de travamento da JVM
 hs_err_pid*.log
 replay_pid*.log
+
+# Arquivos de preparo das releases (vão como anexos no GitHub Releases)
+/release-*/
+/commit-*.txt

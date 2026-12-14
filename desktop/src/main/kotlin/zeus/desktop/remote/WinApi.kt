@@ -179,8 +179,8 @@ internal object Win {
         val vy = User32.INSTANCE.GetSystemMetrics(77)
         val vw = User32.INSTANCE.GetSystemMetrics(78).coerceAtLeast(2)
         val vh = User32.INSTANCE.GetSystemMetrics(79).coerceAtLeast(2)
-        val nx = (((x - vx).toLong() * 65535) / (vw - 1)).toInt().coerceIn(0, 65535)
-        val ny = (((y - vy).toLong() * 65535) / (vh - 1)).toInt().coerceIn(0, 65535)
+        val nx = (((x - vx) * 65536L + 32768) / vw).toInt().coerceIn(0, 65535)
+        val ny = (((y - vy) * 65536L + 32768) / vh).toInt().coerceIn(0, 65535)
         sendOne(mouse(MOUSEEVENTF_MOVE or MOUSEEVENTF_ABSOLUTE or MOUSEEVENTF_VIRTUALDESK, nx, ny))
     }
 

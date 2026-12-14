@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.1 — 2026-12-14
+
+- Acesso remoto: no modo toque direto, o cursor aparece na hora e exatamente no ponto onde o dedo tocou, sem esperar a rede e sem voltar para a posição antiga.
+- Acesso remoto: no modo toque direto, tocar nas faixas pretas em volta da tela do PC não clica mais na borda dela.
+- Nova tela Sobre, no padrão do Nephalem, Vortex e Zipt, no celular e no PC.
+
 ## 2.2.0 — 2026-12-14
 
 - Acesso remoto: a barra de cima não fica mais cortada pela câmera e pelos cantos da tela; em telas estreitas os botões rolam para o lado.
