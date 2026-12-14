@@ -27,6 +27,7 @@ internal interface User32Extra : StdCallLibrary {
     fun OpenInputDesktop(flags: Int, inherit: Boolean, access: Int): Pointer?
     fun CloseDesktop(desktop: Pointer?): Boolean
     fun MapVirtualKeyW(code: Int, mapType: Int): Int
+    fun GetClipboardSequenceNumber(): Int
 
     companion object {
         val I: User32Extra = Native.load("user32", User32Extra::class.java, W32APIOptions.DEFAULT_OPTIONS)
@@ -203,6 +204,9 @@ internal object Win {
         if (vk in extendedKeys) flags = flags or KEYEVENTF_EXTENDEDKEY
         sendOne(keyboard(vk, scan, flags))
     }
+
+    /** Muda a cada cópia feita em qualquer programa. */
+    fun clipboardSequence(): Int = User32Extra.I.GetClipboardSequenceNumber()
 
     /** Digita o texto como caracteres Unicode (acentos e símbolos saem iguais em qualquer layout). */
     fun text(s: String) {

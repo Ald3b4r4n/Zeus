@@ -73,6 +73,7 @@ object RemoteDebug {
                         println("Pasta '${msg.path}' (acima: ${msg.parent}): ${msg.entries.size} itens, erro=${msg.error}, primeiros=${msg.entries.take(5).map { (if (it.dir) "[d] " else "") + it.name }}")
                         if (msg.req == 1) msg.entries.firstOrNull()?.let { viewer?.send(ViewerMsg.ListDir(2, it.path)) }
                     }
+                    is HostMsg.Clipboard -> println("Texto copiado recebido: ${msg.text.length} caracteres")
                     else -> println("Msg: $msg")
                 }
             }
@@ -86,6 +87,7 @@ object RemoteDebug {
             Thread.sleep(20)
         }
         println("Conectado em ${System.currentTimeMillis() - t0} ms")
+        if (args.getOrNull(4) == "clip") v.send(ViewerMsg.GetClipboard(copyFirst = false))
         if (args.getOrNull(4) == "files") {
             v.send(ViewerMsg.ListDir(1, ""))
             v.send(ViewerMsg.ListDir(3, "C:/Windows/System32"))

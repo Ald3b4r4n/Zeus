@@ -94,13 +94,15 @@ O Zeus 2.0 mostra a tela do PC no celular (ou em outro PC) e deixa você usar mo
 - **Mouse**: botões Esquerdo, Meio e Direito que ficam apertados enquanto o dedo está neles (segure Esquerdo e arraste na tela para arrastar), rolagem ▲▼, clique duplo e “próximo toque = botão direito”.
 - **Atalhos**: mais de 50 atalhos por categoria (pastas, edição, janelas, navegador, sistema, mídia) e **Energia**: bloquear, reiniciar, desligar ou sair da conta do PC, com confirmação. Também tem **Digitar texto**: escreva ou dite no celular e mande de uma vez.
 - 📁 **Arquivos**: o gerenciador de arquivos do PC. Navegue pelas pastas (Área de Trabalho, Downloads, Documentos… e as unidades), toque num arquivo para **baixar no celular** ou **abrir no PC**, segure para selecionar vários (pastas inteiras também) e use **Enviar do celular para esta pasta** para mandar arquivos direto para a pasta aberta. O Voltar do celular sobe uma pasta. Os downloads usam a transferência do Zeus (rápida e com retomada) e entram sem pedir confirmação enquanto o acesso estiver aberto.
-- **Mais**: modo touchpad ou toque direto, colar o texto copiado no celular, enviar arquivos, monitor, qualidade e “volume do celular controla o PC”.
+- 📋 **Texto**: **Copiar o selecionado no PC** leva o texto para a área de transferência do celular; **Colar no PC** põe o texto copiado no celular onde estiver o cursor no PC (clique antes no campo). Se o programa não aceitar colar, use **Digitar no PC**.
+- 📷 **Print**: salva a tela do PC como imagem na Galeria do celular (Imagens/Zeus). Nada fica salvo no PC. A imagem sai no tamanho da qualidade em uso.
+- **Mais**: modo touchpad ou toque direto, enviar arquivos, monitor, qualidade e “volume do celular controla o PC”.
 
 Em **Teclado** abre o teclado do celular (acentos saem certos) junto com a **barra de teclas**:
 - Linha de cima: **Ctrl, Alt, Shift, Win** (um toque vale para a próxima tecla, para fazer Ctrl+C, Win+R…; dois toques prendem a tecla até você tocar de novo), Esc, Tab, Enter, ⌫, Del, setas, Home/End, PgUp/PgDn, Ins, PrtSc, F1–F12.
 - Linha de baixo: atalhos prontos (copiar, colar, recortar, desfazer, refazer, selecionar tudo, salvar, localizar, **Alt+Tab**, fechar janela, área de trabalho, Explorador, Executar, recorte de tela, Gerenciador de Tarefas, abas, zoom e volume). No Alt+Tab o Alt fica preso: toque **Tab** para passar de janela e **Alt** para escolher.
 
-Em **Mais**: colar no PC o texto copiado no celular, enviar arquivos para o PC, Gerenciador de Tarefas, Menu Iniciar, escolher o monitor e a qualidade. O que você copia no PC vai para a área de transferência do celular, e vice-versa. Ctrl+Alt+Del não pode ser enviado por nenhum app (o Windows reserva essa combinação); use o Gerenciador de Tarefas.
+Em **Mais**: enviar arquivos para o PC, Gerenciador de Tarefas, Menu Iniciar, escolher o monitor e a qualidade. O que você copia no PC vai para a área de transferência do celular, e vice-versa. Ctrl+Alt+Del não pode ser enviado por nenhum app (o Windows reserva essa combinação); use o Gerenciador de Tarefas.
 
 **Fora de casa (4G/5G ou outra rede): Tailscale**
 

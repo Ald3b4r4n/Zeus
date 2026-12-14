@@ -2,6 +2,7 @@ package zeus.android.remote
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -10,7 +11,9 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.os.Handler
+import android.os.Environment
 import android.os.Looper
+import android.provider.MediaStore
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -130,6 +133,8 @@ class AndroidViewerSession(
     val dirList = MutableStateFlow<HostMsg.DirList?>(null)
     /** Avisos curtos do PC, mostrados como Toast. */
     val notices = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 8)
+    /** Texto copiado no PC que acabou de entrar na área de transferência do celular. */
+    val clipboardTexts = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 8)
     /** Pasta aberta por último no gerenciador de arquivos (reabre nela). */
     var lastDir = ""
     private var reqCounter = 0
@@ -151,6 +156,36 @@ class AndroidViewerSession(
     fun close() {
         viewer.close()
         main.post { frame?.recycle(); frame = null; frameImage = null }
+    }
+
+    /** Salva na Galeria (Imagens/Zeus) a tela inteira do PC, sem a barra do Zeus. Chamar na thread principal. */
+    fun saveScreenshot() {
+        val shot = runCatching { frame?.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
+        if (shot == null) { notices.tryEmit("A imagem do PC ainda não chegou"); return }
+        Thread({
+            val ok = runCatching { writeScreenshot(shot) }.isSuccess
+            shot.recycle()
+            notices.tryEmit(if (ok) "Print salvo na Galeria do celular (Imagens/Zeus)" else "Não foi possível salvar o print no celular")
+        }, "zeus-screenshot").start()
+    }
+
+    private fun writeScreenshot(shot: Bitmap) {
+        val resolver = context.contentResolver
+        val stamp = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss-SSS", java.util.Locale.ROOT).format(java.util.Date())
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "Zeus_$stamp.png")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Zeus")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: throw java.io.IOException("Galeria indisponível")
+        try {
+            resolver.openOutputStream(uri)!!.use { if (!shot.compress(Bitmap.CompressFormat.PNG, 100, it)) throw java.io.IOException("PNG falhou") }
+            resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+        } catch (e: Throwable) {
+            runCatching { resolver.delete(uri, null, null) }
+            throw e
+        }
     }
 
     override fun onAuthenticated(hostId: String, hostName: String, key: SavedRemoteKey) {
@@ -197,8 +232,9 @@ class AndroidViewerSession(
                 clipboardFromHost = msg.text
                 main.post {
                     runCatching {
-                        context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("Zeus", msg.text))
-                    }
+                        context.getSystemService(ClipboardManager::class.java)!!.setPrimaryClip(ClipData.newPlainText("Zeus", msg.text))
+                    }.onSuccess { clipboardTexts.tryEmit(msg.text) }
+                        .onFailure { notices.tryEmit("O celular não aceitou o texto copiado (grande demais?)") }
                 }
             }
             else -> Unit

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -81,7 +80,7 @@ internal fun RemoteFilesPanel(session: AndroidViewerSession, onUpload: (String) 
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Color(0xFF0D1120)).systemBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(Color(0xFF0D1120)).screenEdgePadding()) {
         Row(
             Modifier.fillMaxWidth().background(Color(0xFF151B2E)).padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,

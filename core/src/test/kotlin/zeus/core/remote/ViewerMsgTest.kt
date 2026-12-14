@@ -23,7 +23,7 @@ class ViewerMsgTest {
         val err = HostMsg.DirList(8, "X:\\", null, emptyList(), "Sem acesso")
         val (t2, d2) = err.encode()
         assertEquals(err, HostMsg.decode(t2, d2))
-        for (m in listOf(ViewerMsg.ListDir(3, ""), ViewerMsg.Fetch(listOf("a", "b")), ViewerMsg.OpenPath("c"), ViewerMsg.UploadTo("d"))) {
+        for (m in listOf(ViewerMsg.ListDir(3, ""), ViewerMsg.Fetch(listOf("a", "b")), ViewerMsg.OpenPath("c"), ViewerMsg.UploadTo("d"), ViewerMsg.GetClipboard(true), ViewerMsg.GetClipboard(false), ViewerMsg.PasteText("olá\nção 😀"))) {
             val (mt, md) = m.encode()
             assertEquals(m, ViewerMsg.decode(mt, md))
         }

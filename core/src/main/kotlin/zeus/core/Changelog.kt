@@ -8,6 +8,14 @@ data class ChangelogEntry(val version: String, val date: String, val notes: List
 
 val CHANGELOG = listOf(
     ChangelogEntry(
+        "2.2.0", "2026-12-14",
+        listOf(
+            "Acesso remoto: a barra de cima não fica mais cortada pela câmera e pelos cantos da tela; em telas estreitas os botões rolam para o lado.",
+            "Acesso remoto: novo 📷 Print, que salva a tela do PC na Galeria do celular (Imagens/Zeus).",
+            "Acesso remoto: novo 📋 Texto, para copiar o texto selecionado no PC para o celular e colar o texto copiado no celular em qualquer campo do PC.",
+        ),
+    ),
+    ChangelogEntry(
         "2.1.1", "2026-12-09",
         listOf(
             "Acesso remoto: se a resolução do PC mudar ou um monitor for ligado ou desligado durante o acesso, a imagem se ajusta sozinha (antes ficava cortada ou distorcida).",

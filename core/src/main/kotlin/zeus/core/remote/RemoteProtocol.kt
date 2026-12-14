@@ -241,6 +241,13 @@ sealed class ViewerMsg {
     data class OpenPath(val path: String) : ViewerMsg()
     /** Os próximos arquivos que quem acessa mandar ao PC vão para [path] ("" = pasta de recebidos). */
     data class UploadTo(val path: String) : ViewerMsg()
+    /**
+     * Pede o texto copiado no PC; com [copyFirst], o PC antes copia o que estiver selecionado (Ctrl+C).
+     * Resposta: [HostMsg.Clipboard], ou [HostMsg.Notice] quando não há texto.
+     */
+    data class GetClipboard(val copyFirst: Boolean) : ViewerMsg()
+    /** Cola [text] onde estiver o cursor de texto no PC (área de transferência + Ctrl+V). */
+    data class PasteText(val text: String) : ViewerMsg()
 
     fun encode(): Pair<Int, ByteArray> {
         val bos = ByteArrayOutputStream()
@@ -262,6 +269,8 @@ sealed class ViewerMsg {
             is Fetch -> { o.writeInt(paths.size); paths.forEach { o.writeUTF(it) }; 33 }
             is OpenPath -> { o.writeUTF(path); 34 }
             is UploadTo -> { o.writeUTF(path); 35 }
+            is GetClipboard -> { o.writeBoolean(copyFirst); 36 }
+            is PasteText -> { writeText(o, text); 37 }
         }
         o.flush()
         return type to bos.toByteArray()
@@ -287,6 +296,8 @@ sealed class ViewerMsg {
                 33 -> Fetch(List(i.readInt().also { check(it in 0..10_000) }) { i.readUTF() })
                 34 -> OpenPath(i.readUTF())
                 35 -> UploadTo(i.readUTF())
+                36 -> GetClipboard(i.readBoolean())
+                37 -> PasteText(readText(i))
                 else -> null
             }
         }

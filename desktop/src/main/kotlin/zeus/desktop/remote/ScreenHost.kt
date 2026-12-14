@@ -17,6 +17,7 @@ import zeus.core.remote.RemoteHostSession
 import zeus.core.remote.RemoteProtocol
 import zeus.core.remote.RemoteScreen
 import zeus.core.remote.ViewerMsg
+import zeus.core.remote.Vk
 import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
@@ -121,6 +122,12 @@ class ScreenHost(private val session: RemoteHostSession, private val files: Remo
             }
             is ViewerMsg.Text -> { Win.text(msg.text); input() }
             is ViewerMsg.Clipboard -> setClipboard(msg.text)
+            is ViewerMsg.PasteText -> paste(msg.text)
+            is ViewerMsg.GetClipboard -> {
+                val before = Win.clipboardSequence()
+                if (msg.copyFirst) ctrlCombo('C'.code)
+                background { replyClipboard(if (msg.copyFirst) before else null) }
+            }
             is ViewerMsg.SelectScreen -> {
                 screens = Win.screens()
                 screenIndex = msg.index.coerceIn(0, screens.lastIndex)
@@ -420,6 +427,53 @@ class ScreenHost(private val session: RemoteHostSession, private val files: Remo
     private fun setClipboard(text: String) {
         clipboardFromViewer = text
         SwingUtilities.invokeLater { runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null) } }
+    }
+
+    /** Ctrl+[vk], sem as teclas que quem acessa deixou presas (Shift preso viraria Ctrl+Shift+V). */
+    private fun ctrlCombo(vk: Int) {
+        val held = heldKeys.toList()
+        held.forEach { Win.key(it, false) }
+        Win.key(Vk.CONTROL, true)
+        Win.key(vk, true)
+        Win.key(vk, false)
+        Win.key(Vk.CONTROL, false)
+        held.forEach { Win.key(it, true) }
+        input()
+    }
+
+    private fun paste(text: String) {
+        if (text.isEmpty()) return
+        clipboardFromViewer = text
+        // Outro programa pode estar usando a área de transferência por um instante.
+        val ok = (1..10).any {
+            runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null) }.isSuccess
+                .also { done -> if (!done) Thread.sleep(30) }
+        }
+        if (ok) ctrlCombo('V'.code) else { Win.text(text); input() }
+    }
+
+    /** Responde com o texto copiado. [before] != null: espera a cópia que acabou de ser pedida terminar. */
+    private fun replyClipboard(before: Int?) {
+        if (before != null) {
+            val end = System.currentTimeMillis() + 1_500
+            while (Win.clipboardSequence() == before && System.currentTimeMillis() < end) Thread.sleep(30)
+            if (Win.clipboardSequence() == before) {
+                session.send(HostMsg.Notice("Nada selecionado no PC para copiar"))
+                return
+            }
+            Thread.sleep(80) // alguns programas gravam a cópia em etapas
+        }
+        var text: String? = null
+        for (i in 1..8) {
+            text = readClipboard()
+            if (!text.isNullOrEmpty()) break
+            Thread.sleep(50)
+        }
+        when {
+            text.isNullOrEmpty() -> session.send(HostMsg.Notice("O que está copiado no PC não é texto"))
+            text.length > RemoteProtocol.MAX_TEXT / 4 -> session.send(HostMsg.Notice("O texto copiado no PC é grande demais"))
+            else -> session.send(HostMsg.Clipboard(text))
+        }
     }
 
     private fun clipboardLoop() {

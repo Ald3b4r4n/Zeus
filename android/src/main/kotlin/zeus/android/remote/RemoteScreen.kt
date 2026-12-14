@@ -33,7 +33,10 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.rememberScrollState
@@ -81,6 +84,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -105,6 +109,14 @@ import zeus.core.remote.Vk
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.min
+
+/**
+ * Afasta da câmera frontal e dos cantos arredondados. Em tela cheia as barras do sistema somem e o
+ * recuo delas vira zero, por isso o recorte da tela entra na conta, com um mínimo para os cantos.
+ */
+@Composable
+internal fun Modifier.screenEdgePadding(): Modifier =
+    windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).union(WindowInsets(left = 8.dp, top = 12.dp, right = 8.dp)))
 
 internal enum class Mods(val vk: Int, val label: String) { CTRL(Vk.CONTROL, "Ctrl"), ALT(Vk.MENU, "Alt"), SHIFT(Vk.SHIFT, "Shift"), WIN(Vk.LWIN, "Win") }
 
@@ -173,7 +185,7 @@ internal class Viewport {
     }
 }
 
-private enum class Panel { NONE, MOUSE, SHORTCUTS, FILES }
+private enum class Panel { NONE, MOUSE, SHORTCUTS, TEXT, FILES }
 
 /** Atalho de teclado; [altTab] = Alt preso + Tab (troca de janela com vários toques). */
 private class Shortcut(val label: String, vararg val vks: Int, val altTab: Boolean = false)
@@ -290,6 +302,8 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
     var keysBar by remember { mutableStateOf(false) }
     var panel by remember { mutableStateOf(Panel.NONE) }
     var nextRight by remember { mutableStateOf(false) }
+    var waitingText by remember(session) { mutableStateOf(false) }
+    var lastPcText by remember(session) { mutableStateOf<String?>(null) }
     var showText by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<PowerAction?>(null) }
     val mods = remember { mutableStateMapOf<Mods, ModState>() }
@@ -420,7 +434,23 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
 
     // Avisos do PC ("Enviando 3 itens…", "Aberto no PC").
     LaunchedEffect(session) {
-        session.notices.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+        session.notices.collect { waitingText = false; Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+    }
+    LaunchedEffect(session) {
+        session.clipboardTexts.collect {
+            lastPcText = it
+            if (waitingText) {
+                waitingText = false
+                Toast.makeText(context, "Texto copiado para o celular", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    LaunchedEffect(waitingText) {
+        if (waitingText) {
+            delay(6_000)
+            waitingText = false
+            Toast.makeText(context, "O PC não respondeu. Confira se o Zeus do PC está na versão 2.2.0 ou mais nova.", Toast.LENGTH_LONG).show()
+        }
     }
 
     val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -434,6 +464,15 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
             }
         }.start()
         Toast.makeText(context, "Enviando para ${activity.peerName}…", Toast.LENGTH_SHORT).show()
+    }
+
+    fun phoneText(use: (String) -> Unit) {
+        val text = runCatching { context.getSystemService(ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString() }.getOrNull()
+        when {
+            text.isNullOrEmpty() -> Toast.makeText(context, "Nada copiado no celular", Toast.LENGTH_SHORT).show()
+            text.length > RemoteProtocol.MAX_TEXT / 4 -> Toast.makeText(context, "O texto copiado é grande demais", Toast.LENGTH_SHORT).show()
+            else -> use(text)
+        }
     }
 
     fun togglePanel(p: Panel) { panel = if (panel == p) Panel.NONE else p }
@@ -487,6 +526,16 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
                     onClose = { panel = Panel.NONE },
                 )
             }
+            if (connected && panel == Panel.TEXT) {
+                TextPanel(
+                    waiting = waitingText, lastPcText = lastPcText,
+                    onCopySelection = { waitingText = true; send(ViewerMsg.GetClipboard(copyFirst = true)) },
+                    onGetCopied = { waitingText = true; send(ViewerMsg.GetClipboard(copyFirst = false)) },
+                    onPaste = { phoneText { send(ViewerMsg.PasteText(it)) } },
+                    onType = { phoneText { send(ViewerMsg.Text(it)) } },
+                    onWrite = { showText = true },
+                )
+            }
             if (connected && (keysBar || imeVisible)) {
                 KeysBar(
                     mods = mods,
@@ -516,17 +565,14 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
                 onVolumeKeys = { volumeKeys = it; settings.remoteVolumeKeys = it },
                 onKeys = { keysBar = !keysBar },
                 onText = { showText = true },
-                onPaste = {
-                    val text = runCatching { context.getSystemService(ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString() }.getOrNull()
-                    if (text.isNullOrEmpty()) Toast.makeText(context, "Nada copiado no celular", Toast.LENGTH_SHORT).show() else send(ViewerMsg.Text(text))
-                },
+                onScreenshot = { session.saveScreenshot() },
                 onSendFiles = { upload("") },
                 onHide = { toolbar = false },
             )
         } else {
             Text(
                 "☰", color = Color.White, fontSize = 20.sp,
-                modifier = Modifier.align(Alignment.TopEnd).systemBarsPadding().padding(8.dp)
+                modifier = Modifier.align(Alignment.TopEnd).screenEdgePadding()
                     .clip(RoundedCornerShape(10.dp)).background(Color(0xAA151B2E))
                     .clickable { toolbar = true }.padding(horizontal = 14.dp, vertical = 6.dp),
             )
@@ -589,7 +635,7 @@ private fun Hud(
     onVolumeKeys: (Boolean) -> Unit,
     onKeys: () -> Unit,
     onText: () -> Unit,
-    onPaste: () -> Unit,
+    onScreenshot: () -> Unit,
     onSendFiles: () -> Unit,
     onHide: () -> Unit,
 ) {
@@ -598,17 +644,21 @@ private fun Hud(
     val bps by session.bytesPerSecond.collectAsState()
     var more by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().systemBarsPadding().background(Color(0xE6151B2E)).padding(horizontal = 2.dp, vertical = 2.dp),
+        Modifier.fillMaxWidth().background(Color(0xE6151B2E)).screenEdgePadding().padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Em telas estreitas (ou com letra grande) os botões rolam para o lado; Mais fica sempre à vista.
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
         HudButton("✕", "Sair", color = Bad, onClick = onExit)
         HudButton("←", "Voltar", onClick = onBack)
         HudButton("⌨", "Teclado", active = keyboardOpen, onClick = onKeyboard)
         HudButton("🖱", "Mouse", active = panel == Panel.MOUSE) { onPanel(Panel.MOUSE) }
         HudButton("⚡", "Atalhos", active = panel == Panel.SHORTCUTS) { onPanel(Panel.SHORTCUTS) }
+        HudButton("📋", "Texto", active = panel == Panel.TEXT) { onPanel(Panel.TEXT) }
+        HudButton("📷", "Print", onClick = onScreenshot)
         HudButton("📁", "Arquivos", active = panel == Panel.FILES) { onPanel(Panel.FILES) }
+        }
         if (zoomed) HudButton("⤢", "Ajustar", onClick = onFit)
-        Spacer(Modifier.weight(1f))
         Box {
             HudButton("⋮", "Mais") { more = true }
             DropdownMenu(more, onDismissRequest = { more = false }) {
@@ -619,7 +669,8 @@ private fun Hud(
                 DropdownMenuItem(text = { Text("Modo touchpad" + if (!direct) " ✓" else "") }, onClick = { more = false; onDirect(false) })
                 DropdownMenuItem(text = { Text("Modo toque direto" + if (direct) " ✓" else "") }, onClick = { more = false; onDirect(true) })
                 DropdownMenuItem(text = { Text("Digitar ou ditar um texto") }, onClick = { more = false; onText() })
-                DropdownMenuItem(text = { Text("Colar o texto copiado no celular") }, onClick = { more = false; onPaste() })
+                DropdownMenuItem(text = { Text("Copiar e colar texto (PC ↔ celular)") }, onClick = { more = false; onPanel(Panel.TEXT) })
+                DropdownMenuItem(text = { Text("Print da tela do PC (salva no celular)") }, onClick = { more = false; onScreenshot() })
                 DropdownMenuItem(text = { Text("Teclas especiais (Ctrl, Alt, F1…)") }, onClick = { more = false; onKeys() })
                 DropdownMenuItem(text = { Text("Arquivos do PC (baixar, abrir, enviar)") }, onClick = { more = false; onPanel(Panel.FILES) })
                 DropdownMenuItem(text = { Text("Enviar arquivos para a pasta de recebidos do PC") }, onClick = { more = false; onSendFiles() })
@@ -634,6 +685,48 @@ private fun Hud(
                 DropdownMenuItem(text = { Text("Esconder esta barra") }, onClick = { more = false; onHide() })
             }
         }
+    }
+}
+
+/** Texto entre os aparelhos: copiar do PC para o celular e colar o do celular em qualquer campo do PC. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TextPanel(
+    waiting: Boolean,
+    lastPcText: String?,
+    onCopySelection: () -> Unit,
+    onGetCopied: () -> Unit,
+    onPaste: () -> Unit,
+    onType: () -> Unit,
+    onWrite: () -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth().background(Color(0xFF151B2E)).heightIn(max = 330.dp).verticalScroll(rememberScrollState()).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text("Do PC para o celular", color = Gold, fontSize = 13.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            KeyChip("Copiar o selecionado no PC") { onCopySelection() }
+            KeyChip("Pegar o que já foi copiado") { onGetCopied() }
+        }
+        Text(
+            when {
+                waiting -> "Pedindo ao PC…"
+                lastPcText != null -> "No celular: " + lastPcText.take(300)
+                else -> "Selecione um texto no PC e toque em Copiar. Depois é só colar em qualquer app do celular."
+            },
+            color = if (lastPcText != null && !waiting) Color.White else Muted, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
+        )
+        Text("Do celular para o PC", color = Gold, fontSize = 13.sp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            KeyChip("Colar no PC") { onPaste() }
+            KeyChip("Digitar no PC") { onType() }
+            KeyChip("Escrever ou ditar…") { onWrite() }
+        }
+        Text(
+            "Antes, clique no campo do PC onde o texto vai entrar. Use Digitar se o programa não aceitar colar (no Digitar, cada linha nova vira um Enter).",
+            color = Muted, fontSize = 12.sp,
+        )
     }
 }
 
