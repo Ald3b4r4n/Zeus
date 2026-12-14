@@ -192,7 +192,20 @@ internal class Viewport {
     }
 }
 
-private enum class Panel { NONE, MOUSE, SHORTCUTS, TEXT, FILES }
+internal enum class Panel { NONE, MOUSE, SHORTCUTS, TEXT, FILES }
+
+/** Arquivos escolhidos no celular, à espera da conexão voltar ([dir] = pasta do PC; "" = recebidos). */
+internal class PendingUpload(val dir: String, val uris: List<android.net.Uri>)
+
+/** Estado da tela que sobrevive à troca de conexão (sair do app e voltar, escolher arquivos...). */
+internal class RemoteUiState {
+    val viewport = Viewport()
+    var toolbar by mutableStateOf(true)
+    var keysBar by mutableStateOf(false)
+    var panel by mutableStateOf(Panel.NONE)
+    var uploadDir = ""
+    var pendingUpload by mutableStateOf<PendingUpload?>(null)
+}
 
 /** Atalho de teclado; [altTab] = Alt preso + Tab (troca de janela com vários toques). */
 private class Shortcut(val label: String, vararg val vks: Int, val altTab: Boolean = false)
@@ -297,7 +310,7 @@ private val powerActions = listOf(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSession, onPassword: (String) -> Unit, onExit: () -> Unit) {
+internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSession, ui: RemoteUiState, onPassword: (String) -> Unit, onExit: () -> Unit) {
     val context = LocalContext.current
     val settings = context.zeus.settings
     val state by session.viewer.state.collectAsState()
@@ -305,9 +318,9 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
     var direct by remember { mutableStateOf(settings.remoteDirectTouch) }
     var quality by remember { mutableStateOf(settings.remoteQuality) }
     var volumeKeys by remember { mutableStateOf(settings.remoteVolumeKeys) }
-    var toolbar by remember { mutableStateOf(true) }
-    var keysBar by remember { mutableStateOf(false) }
-    var panel by remember { mutableStateOf(Panel.NONE) }
+    var toolbar by ui::toolbar
+    var keysBar by ui::keysBar
+    var panel by ui::panel
     var nextRight by remember { mutableStateOf(false) }
     var waitingText by remember(session) { mutableStateOf(false) }
     var lastPcText by remember(session) { mutableStateOf<String?>(null) }
@@ -315,7 +328,7 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
     var confirm by remember { mutableStateOf<PowerAction?>(null) }
     val mods = remember { mutableStateMapOf<Mods, ModState>() }
     var keyboard by remember { mutableStateOf<KeyboardCaptureView?>(null) }
-    val viewport = remember { Viewport() }
+    val viewport = ui.viewport
     val imeVisible = WindowInsets.isImeVisible
     var netTick by remember { mutableIntStateOf(0) }
 
@@ -407,6 +420,9 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
 
     val connected = state is RemoteViewer.State.Connected
 
+    // Quando a conexão cai, o PC solta as teclas presas: a barra acompanha.
+    LaunchedEffect(connected) { if (!connected) mods.clear() }
+
     // Botão/gesto Voltar do celular: fecha o painel aberto ou volta no PC (Alt+←), sem sair do acesso.
     BackHandler(enabled = connected) {
         when {
@@ -461,12 +477,23 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
     }
 
     val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isEmpty()) return@rememberLauncherForActivityResult
-        val hostId = session.viewer.hostId ?: return@rememberLauncherForActivityResult
-        val peer = Peer(hostId, activity.peerName, Platforms.WINDOWS, activity.host, activity.port)
+        if (uris.isNotEmpty()) ui.pendingUpload = PendingUpload(ui.uploadDir, uris)
+    }
+
+    // Escolher arquivos tira o Zeus da frente e derruba a conexão, e o PC esquece a pasta de destino:
+    // espera reconectar, informa a pasta de novo e só então envia.
+    LaunchedEffect(connected, ui.pendingUpload) {
+        val up = ui.pendingUpload ?: return@LaunchedEffect
+        val id = session.viewer.hostId
+        if (!connected || id == null) return@LaunchedEffect
+        ui.pendingUpload = null
+        send(ViewerMsg.UploadTo(up.dir))
+        val settleMs = session.viewer.rtt.value.toLong().coerceIn(0L, 2000L) + 400L
+        val peer = Peer(id, activity.peerName, Platforms.WINDOWS, activity.host, activity.port)
         Thread {
             runCatching {
-                val prepared = SendPreparer.fromUris(context, uris)
+                Thread.sleep(settleMs) // a pasta precisa chegar antes do primeiro arquivo
+                val prepared = SendPreparer.fromUris(context, up.uris)
                 if (prepared.sources.isEmpty()) prepared.cleanup() else context.zeus.node.send(peer, prepared.sources) { prepared.cleanup() }
             }
         }.start()
@@ -486,7 +513,7 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
 
     /** [dir] = pasta do PC onde os arquivos vão cair ("" = pasta de recebidos do PC). */
     fun upload(dir: String) {
-        send(ViewerMsg.UploadTo(dir))
+        ui.uploadDir = dir
         pickFiles.launch(arrayOf("*/*"))
     }
 

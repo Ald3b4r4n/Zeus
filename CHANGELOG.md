@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.2 — 2026-12-14
+
+- Acesso remoto: ao trocar para outro app e voltar, o mouse, o teclado e os painéis voltam a funcionar sem precisar fechar o Zeus. O zoom, o painel aberto e a pasta dos Arquivos continuam como estavam.
+- Acesso remoto: os arquivos enviados com "Enviar do celular para esta pasta" vão mesmo para a pasta aberta (podiam cair na pasta de recebidos).
+
 ## 2.2.1 — 2026-12-14
 
 - Acesso remoto: no modo toque direto, o cursor aparece na hora e exatamente no ponto onde o dedo tocou, sem esperar a rede e sem voltar para a posição antiga.

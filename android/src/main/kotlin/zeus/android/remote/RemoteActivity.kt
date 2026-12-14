@@ -54,6 +54,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -247,6 +248,8 @@ class RemoteActivity : ComponentActivity() {
     private var session: AndroidViewerSession? = null
     private val sessionState = mutableStateOf<AndroidViewerSession?>(null)
     private var password: String? = null
+    /** O que continua igual ao voltar para o app: zoom, painel aberto e barras. */
+    private val ui = RemoteUiState()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -264,7 +267,9 @@ class RemoteActivity : ComponentActivity() {
             MaterialTheme(colorScheme = scheme) {
                 val s by sessionState
                 Surface(color = Color.Black, modifier = Modifier.fillMaxSize()) {
-                    s?.let { RemoteScreen(this, it, onPassword = { pw -> password = pw; reconnect() }, onExit = { finish() }) }
+                    // Cada conexão tem a sua tela: gestos, teclado e painéis guardam a sessão em que nasceram e,
+                    // sem isto, continuariam falando com a conexão antiga depois de sair do app e voltar.
+                    s?.let { key(it) { RemoteScreen(this, it, ui, onPassword = { pw -> password = pw; reconnect() }, onExit = { finish() }) } }
                 }
             }
         }
@@ -282,6 +287,7 @@ class RemoteActivity : ComponentActivity() {
         password = null // depois de entrar, a chave salva substitui a senha
         val me = DeviceIdentity(app.settings.deviceId, app.settings.deviceName, Platforms.ANDROID)
         val s = AndroidViewerSession(this, peerId, host, port, secret, me)
+        sessionState.value?.let { s.lastDir = it.lastDir } // reabre os Arquivos na mesma pasta
         session = s
         sessionState.value = s
         s.start()
