@@ -90,10 +90,16 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import zeus.android.SendPreparer
 import zeus.android.ui.Bad
 import zeus.android.ui.Gold
@@ -451,6 +457,53 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
         onDispose { mods.filterValues { it == ModState.LOCKED }.keys.forEach { send(ViewerMsg.Key(it.vk, false)) } }
     }
 
+    // Microfone do celular no PC. Sair do app ou perder a conexão desliga; só volta a ligar na mesma sessão.
+    var micOn by remember { mutableStateOf(false) }
+    var micLive by remember { mutableStateOf(false) }
+    val micGate = remember { Mutex() }
+    var micLevel by remember { mutableFloatStateOf(0f) }
+    val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) micOn = true
+        else Toast.makeText(context, "Sem a permissão do microfone o PC não ouve o celular. Dá para liberar em Configurações do Android → Apps → Zeus → Permissões.", Toast.LENGTH_LONG).show()
+    }
+    fun toggleMic() {
+        when {
+            micOn -> micOn = false
+            context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED -> micOn = true
+            else -> askMic.launch(android.Manifest.permission.RECORD_AUDIO)
+        }
+    }
+    LaunchedEffect(micOn, connected) {
+        if (!micOn || !connected) return@LaunchedEffect
+        // Desligar e ligar rápido: espera o anterior terminar, senão o "desligar" dele chegaria por último.
+        micGate.withLock {
+            session.mic.value = null
+            send(ViewerMsg.Mic(true))
+            try {
+                // Um "desligado" sem motivo é a resposta atrasada de quando desligou antes.
+                val answer = withTimeoutOrNull(6_000) { session.mic.first { it != null && (it.on || it.error != null) } }
+                if (answer == null || !answer.on) {
+                    micOn = false
+                    Toast.makeText(context, answer?.error ?: "O PC não respondeu. Atualize o Zeus do PC para a versão 2.4.0 ou mais nova.", Toast.LENGTH_LONG).show()
+                    return@withLock
+                }
+                micLive = true
+                val job = coroutineContext[Job]
+                val failure = withContext(Dispatchers.IO) {
+                    runCatching { MicStream.run(session.viewer, keep = { job?.isActive != false }, onLevel = { micLevel = it }) }.exceptionOrNull()
+                }
+                if (failure != null) {
+                    micOn = false
+                    Toast.makeText(context, "Não foi possível usar o microfone do celular: ${failure.message}", Toast.LENGTH_LONG).show()
+                }
+            } finally {
+                micLive = false
+                micLevel = 0f
+                send(ViewerMsg.Mic(false))
+            }
+        }
+    }
+
     // Área de transferência do celular -> PC enquanto a tela está aberta.
     DisposableEffect(session) {
         val cm = context.getSystemService(ClipboardManager::class.java)
@@ -550,6 +603,19 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
                         modifier = Modifier.align(Alignment.Center).padding(24.dp).background(Color(0xCC000000), RoundedCornerShape(12.dp)).padding(16.dp),
                     )
                 }
+                if (micOn && connected) {
+                    Row(
+                        Modifier.align(Alignment.BottomStart).padding(8.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xE6151B2E))
+                            .clickable { micOn = false }.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(if (micLive) "🎤 O PC está ouvindo" else "🎤 Ligando…", color = Color.White, fontSize = 12.sp)
+                        Box(Modifier.width(56.dp).height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFF2A3350))) {
+                            Box(Modifier.fillMaxHeight().fillMaxWidth(micLevel).background(Gold))
+                        }
+                        Text("✕", color = Muted, fontSize = 12.sp)
+                    }
+                }
                 if (nextRight && connected) {
                     Text(
                         "Próximo toque = botão direito", color = Color.Black, fontSize = 12.sp,
@@ -602,10 +668,11 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
         if (toolbar && panel != Panel.FILES) {
             Hud(
                 session = session, touchMode = touchMode, quality = quality, volumeKeys = volumeKeys,
-                zoomed = viewport.zoom > 1.01f, panel = panel, keyboardOpen = imeVisible,
+                zoomed = viewport.zoom > 1.01f, panel = panel, keyboardOpen = imeVisible, micOn = micOn && connected,
                 onExit = onExit,
                 onBack = { goBack() },
                 onKeyboard = { if (imeVisible) keyboard?.hide() else { keyboard?.show(); keysBar = true } },
+                onMic = { if (connected) toggleMic() },
                 onPanel = { togglePanel(it) },
                 onFit = { viewport.reset() },
                 onTouchMode = { changeTouch(it) },
@@ -673,9 +740,11 @@ private fun Hud(
     zoomed: Boolean,
     panel: Panel,
     keyboardOpen: Boolean,
+    micOn: Boolean,
     onExit: () -> Unit,
     onBack: () -> Unit,
     onKeyboard: () -> Unit,
+    onMic: () -> Unit,
     onPanel: (Panel) -> Unit,
     onFit: () -> Unit,
     onTouchMode: (TouchMode) -> Unit,
@@ -700,6 +769,7 @@ private fun Hud(
         HudButton("✕", "Sair", color = Bad, onClick = onExit)
         HudButton("←", "Voltar", onClick = onBack)
         HudButton("⌨", "Teclado", active = keyboardOpen, onClick = onKeyboard)
+        HudButton("🎤", if (micOn) "Ligado" else "Microfone", active = micOn, onClick = onMic)
         // Alterna entre os dois jeitos de mover o ponteiro; o rótulo mostra o que está valendo.
         HudButton(if (touchMode == TouchMode.PAD) "↔" else "👆", if (touchMode == TouchMode.PAD) "Touchpad" else "Dedo") {
             onTouchMode(if (touchMode == TouchMode.PAD) TouchMode.FOLLOW else TouchMode.PAD)
@@ -721,6 +791,7 @@ private fun Hud(
                 TouchMode.entries.forEach { m ->
                     DropdownMenuItem(text = { Text("Toque: ${m.label}" + if (m == touchMode) " ✓" else "") }, onClick = { more = false; onTouchMode(m) })
                 }
+                DropdownMenuItem(text = { Text("Usar o microfone do celular no PC" + if (micOn) " ✓" else "") }, onClick = { more = false; onMic() })
                 DropdownMenuItem(text = { Text("Digitar ou ditar um texto") }, onClick = { more = false; onText() })
                 DropdownMenuItem(text = { Text("Copiar e colar texto (PC ↔ celular)") }, onClick = { more = false; onPanel(Panel.TEXT) })
                 DropdownMenuItem(text = { Text("Print da tela do PC (salva no celular)") }, onClick = { more = false; onScreenshot() })

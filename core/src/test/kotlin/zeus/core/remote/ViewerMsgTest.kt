@@ -1,7 +1,9 @@
 package zeus.core.remote
 
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertNull
 
 class ViewerMsgTest {
@@ -26,6 +28,22 @@ class ViewerMsgTest {
         for (m in listOf(ViewerMsg.ListDir(3, ""), ViewerMsg.Fetch(listOf("a", "b")), ViewerMsg.OpenPath("c"), ViewerMsg.UploadTo("d"), ViewerMsg.GetClipboard(true), ViewerMsg.GetClipboard(false), ViewerMsg.PasteText("olá\nção 😀"))) {
             val (mt, md) = m.encode()
             assertEquals(m, ViewerMsg.decode(mt, md))
+        }
+    }
+
+    @Test
+    fun microfoneIdaEVolta() {
+        for (m in listOf(ViewerMsg.Mic(true), ViewerMsg.Mic(false))) {
+            val (t, d) = m.encode()
+            assertEquals(m, ViewerMsg.decode(t, d))
+        }
+        val pcm = ByteArray(640) { it.toByte() }
+        val (t, d) = ViewerMsg.Audio(pcm).encode()
+        assertContentEquals(pcm, (ViewerMsg.decode(t, d) as ViewerMsg.Audio).pcm)
+        assertFails { ViewerMsg.decode(39, ByteArray(RemoteProtocol.MAX_AUDIO + 2)) }
+        for (s in listOf(HostMsg.MicState(true, null), HostMsg.MicState(false, "Falta o microfone virtual"))) {
+            val (st, sd) = s.encode()
+            assertEquals(s, HostMsg.decode(st, sd))
         }
     }
 

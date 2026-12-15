@@ -20,9 +20,11 @@ O que ficou para depois. Itens marcados com [x] já saíram numa versão.
 - [ ] Mostrar o andamento dos downloads do PC dentro da tela de acesso, sem sair dela.
 - [ ] Teclado físico/Bluetooth ligado ao celular mandando teclas direto (incluindo atalhos).
 - [ ] Mais de um monitor ao mesmo tempo (hoje é um por vez).
+- [ ] Microfone também na janela do PC que acessa outro PC (hoje só no celular).
 
 ## Testes que dependem do celular
 
+- [ ] Microfone do celular no PC: gravar um áudio no Antigravity pelo acesso remoto (2.4.0).
 - [ ] Conferir no Poco X8 Pro: barra de teclas, painel Mouse, Atalhos, Energia, Voltar (2.0.2–2.0.3).
 - [ ] Conferir o gerenciador de arquivos: navegar, baixar, abrir no PC, enviar para a pasta (2.1.0).
 - [ ] Conexão direta pelo Tailscale (sem o relé "sao") depois de ligar o UPnP no roteador.

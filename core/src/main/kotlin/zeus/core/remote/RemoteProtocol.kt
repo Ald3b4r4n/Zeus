@@ -39,6 +39,10 @@ object RemoteProtocol {
     const val IDLE_TIMEOUT_MS = 15_000L
     const val PING_INTERVAL_MS = 2_000L
     const val MAX_TEXT = 4 shl 20
+    /** Voz do celular: PCM 16 bits mono nesta taxa (a que os transcritores de voz usam). */
+    const val MIC_RATE = 16_000
+    /** Maior pedaço de voz aceito (2 s). */
+    const val MAX_AUDIO = MIC_RATE * 2 * 2
 
     // Formatos de imagem de um retângulo.
     const val IMG_JPEG: Byte = 1
@@ -146,6 +150,8 @@ sealed class HostMsg {
     data class DirList(val req: Int, val path: String, val parent: String?, val entries: List<RemoteFile>, val error: String?) : HostMsg()
     /** Aviso curto para mostrar a quem acessa ("Enviando 3 arquivos…"). */
     data class Notice(val text: String) : HostMsg()
+    /** Resposta a [ViewerMsg.Mic]: [on] = a voz está entrando no PC; [error] = por que não deu. */
+    data class MicState(val on: Boolean, val error: String?) : HostMsg()
 
     fun encode(): Pair<Int, ByteArray> {
         val bos = ByteArrayOutputStream()
@@ -174,6 +180,7 @@ sealed class HostMsg {
                 7
             }
             is Notice -> { o.writeUTF(text); 8 }
+            is MicState -> { o.writeBoolean(on); o.writeBoolean(error != null); if (error != null) o.writeUTF(error); 9 }
         }
         o.flush()
         return type to bos.toByteArray()
@@ -210,6 +217,7 @@ sealed class HostMsg {
                     DirList(req, path, parent, entries, if (i.readBoolean()) i.readUTF() else null)
                 }
                 8 -> Notice(i.readUTF())
+                9 -> MicState(i.readBoolean(), if (i.readBoolean()) i.readUTF() else null)
                 else -> null // versão mais nova: ignora
             }
         }
@@ -248,6 +256,10 @@ sealed class ViewerMsg {
     data class GetClipboard(val copyFirst: Boolean) : ViewerMsg()
     /** Cola [text] onde estiver o cursor de texto no PC (área de transferência + Ctrl+V). */
     data class PasteText(val text: String) : ViewerMsg()
+    /** Liga ou desliga o microfone do celular no PC. Resposta: [HostMsg.MicState]. PCs antes do 2.4.0 ignoram. */
+    data class Mic(val on: Boolean) : ViewerMsg()
+    /** Pedaço de voz ([RemoteProtocol.MIC_RATE] Hz, 16 bits, mono, little-endian). */
+    class Audio(val pcm: ByteArray) : ViewerMsg()
 
     fun encode(): Pair<Int, ByteArray> {
         val bos = ByteArrayOutputStream()
@@ -271,6 +283,8 @@ sealed class ViewerMsg {
             is UploadTo -> { o.writeUTF(path); 35 }
             is GetClipboard -> { o.writeBoolean(copyFirst); 36 }
             is PasteText -> { writeText(o, text); 37 }
+            is Mic -> { o.writeBoolean(on); 38 }
+            is Audio -> { require(pcm.size <= RemoteProtocol.MAX_AUDIO) { "áudio longo demais" }; o.write(pcm); 39 }
         }
         o.flush()
         return type to bos.toByteArray()
@@ -298,6 +312,8 @@ sealed class ViewerMsg {
                 35 -> UploadTo(i.readUTF())
                 36 -> GetClipboard(i.readBoolean())
                 37 -> PasteText(readText(i))
+                38 -> Mic(i.readBoolean())
+                39 -> if (data.size > RemoteProtocol.MAX_AUDIO) throw IOException("áudio inválido") else Audio(data)
                 else -> null
             }
         }

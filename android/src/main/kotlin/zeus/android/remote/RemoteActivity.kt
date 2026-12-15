@@ -132,6 +132,8 @@ class AndroidViewerSession(
     val bytesPerSecond = MutableStateFlow(0L)
     /** Última resposta de pasta do PC (o painel de arquivos filtra pelo número do pedido). */
     val dirList = MutableStateFlow<HostMsg.DirList?>(null)
+    /** Resposta do PC ao ligar o microfone do celular. */
+    val mic = MutableStateFlow<HostMsg.MicState?>(null)
     /** Avisos curtos do PC, mostrados como Toast. */
     val notices = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 8)
     /** Texto copiado no PC que acabou de entrar na área de transferência do celular. */
@@ -228,6 +230,7 @@ class AndroidViewerSession(
             is HostMsg.Cursor -> cursor.value = msg
             is HostMsg.Status -> status.value = msg.takeIf { it.code != RemoteProtocol.STATUS_OK }
             is HostMsg.DirList -> dirList.value = msg
+            is HostMsg.MicState -> mic.value = msg
             is HostMsg.Notice -> notices.tryEmit(msg.text)
             is HostMsg.Clipboard -> {
                 clipboardFromHost = msg.text

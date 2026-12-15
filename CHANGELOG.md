@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.0 — 2026-12-15
+
+- Acesso remoto: novo botão 🎤 Microfone. Você fala no celular e os programas do PC ouvem como se fosse o microfone dele (gravar áudio, ditado por voz, reuniões).
+- Acesso remoto: ao ligar, o Zeus troca o microfone padrão do Windows pelo virtual e devolve o seu ao desligar ou sair.
+- PC: em Acesso remoto, o Zeus mostra se o microfone virtual está pronto. Ele usa o VB-CABLE, gratuito, instalado à parte.
+
 ## 2.3.0 — 2026-12-15
 
 - Acesso remoto: o ponteiro do mouse agora vai direto para onde você toca e anda junto do dedo. Este é o novo modo padrão; não é preciso mais buscar o ponteiro pela tela.

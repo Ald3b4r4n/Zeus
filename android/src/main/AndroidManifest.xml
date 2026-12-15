@@ -12,6 +12,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Acesso remoto: a voz do celular vira o microfone do PC, só enquanto o botão Microfone está ligado -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <!-- Atualização pelo próprio app (o Android pede confirmação a cada instalação) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 

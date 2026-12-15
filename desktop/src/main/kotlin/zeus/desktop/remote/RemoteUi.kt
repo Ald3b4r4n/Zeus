@@ -87,7 +87,10 @@ fun RemoteHostDialog(hub: RemoteHub, settings: DesktopSettings, onClose: () -> U
     val hasPassword = remember(version) { settings.remoteCredentials != null }
     val enabled = remember(version) { settings.remoteEnabled }
 
+    var micReady by remember { mutableStateOf<Boolean?>(null) }
+
     LaunchedEffect(Unit) { hub.refreshTailscale() }
+    LaunchedEffect(Unit) { micReady = withContext(Dispatchers.IO) { MicBridge.installed } }
 
     LaunchedEffect(saving) {
         if (!saving) return@LaunchedEffect
@@ -152,6 +155,21 @@ fun RemoteHostDialog(hub: RemoteHub, settings: DesktopSettings, onClose: () -> U
                             Text("Abre minimizado na bandeja, pronto para ser acessado.", color = Muted, fontSize = 12.sp)
                         }
                         Switch(checked = startup, onCheckedChange = { if (Startup.set(it)) startup = it })
+                    }
+                }
+
+                HorizontalDivider()
+                Text("Microfone do celular", fontWeight = FontWeight.SemiBold)
+                when (micReady) {
+                    null -> Text("Verificando…", color = Muted, fontSize = 13.sp)
+                    true -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        Spacer(Modifier.size(8.dp).clip(CircleShape).background(Ok))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Pronto. No acesso pelo celular, toque em 🎤 Microfone e fale: os programas deste PC ouvem o celular.", fontSize = 13.sp)
+                    }
+                    false -> {
+                        Text("Para falar no celular e os programas deste PC ouvirem, instale o microfone virtual VB-CABLE (gratuito, da VB-Audio) e reinicie o PC.", fontSize = 13.sp)
+                        OutlinedButton(onClick = { openUrl(MicBridge.INSTALL_URL) }) { Text("Baixar o VB-CABLE") }
                     }
                 }
 

@@ -68,6 +68,8 @@ class ScreenHost(private val session: RemoteHostSession, private val files: Remo
     private val heldKeys = ConcurrentHashMap.newKeySet<Int>()
     private val heldButtons = ConcurrentHashMap.newKeySet<Int>()
     @Volatile private var clipboardFromViewer: String? = null
+    private val micLock = Any()
+    @Volatile private var micWanted = false
 
     private val screen: RemoteScreen get() = screens.getOrElse(screenIndex) { screens.first() }
 
@@ -146,9 +148,18 @@ class ScreenHost(private val session: RemoteHostSession, private val files: Remo
                 val f = files
                 session.send(HostMsg.Notice(if (f == null) "Este PC não envia arquivos" else f.fetch(session.viewer, msg.paths)))
             }
+            is ViewerMsg.Mic -> { micWanted = msg.on; background { applyMic() } }
+            is ViewerMsg.Audio -> MicBridge.write(this, msg.pcm)
             is ViewerMsg.UploadTo -> files?.uploadTo(session.viewer, msg.path.ifBlank { null })
             else -> Unit
         }
+    }
+
+    /** Fora da thread de leitura (abrir o dispositivo de som pode demorar); vale sempre o último pedido. */
+    private fun applyMic() = synchronized(micLock) {
+        if (!micWanted || !running) { MicBridge.stop(this); session.send(HostMsg.MicState(false, null)); return@synchronized }
+        val error = MicBridge.start(this, session.viewer.viewerId)
+        session.send(HostMsg.MicState(error == null, error))
     }
 
     /** Tarefas que podem demorar (pastas grandes, disco lento) não seguram o mouse e o teclado. */
@@ -179,6 +190,7 @@ class ScreenHost(private val session: RemoteHostSession, private val files: Remo
         runCatching { heldButtons.forEach { Win.button(it, false) } }
         heldKeys.clear()
         heldButtons.clear()
+        background { synchronized(micLock) { MicBridge.stop(this) } }
         wake()
     }
 

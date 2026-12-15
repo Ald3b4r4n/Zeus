@@ -5,8 +5,8 @@
 <h1 align="center">Zeus</h1>
 
 <p align="center">
-  <b>Transferência de arquivos via Wi-Fi entre celular Android e computador, nos dois sentidos, na maior velocidade que a sua rede aguenta.</b><br>
-  Sem nuvem, sem cabo USB, sem limite de tamanho.
+  <b>Arquivos entre o celular Android e o PC na velocidade máxima da sua rede, e acesso remoto para ver e controlar o PC pelo celular.</b><br>
+  Sem nuvem, sem conta, sem limite de tamanho e sem limite de tempo.
 </p>
 
 <p align="center">
@@ -20,7 +20,11 @@
 
 ## O que é
 
-O Zeus manda arquivos e pastas do **PC para o celular** e do **celular para o PC** pela rede local. Os dois só precisam estar no **mesmo roteador**: o PC pode estar no **cabo de rede** e o celular no **Wi-Fi**, sem problema nenhum.
+O Zeus faz duas coisas: **transfere arquivos** e pastas entre o celular e o PC, nos dois sentidos, e dá **acesso remoto** ao PC pelo celular (ou por outro PC), de casa ou de qualquer lugar.
+
+### Transferência de arquivos
+
+Pela rede local, os dois só precisam estar no **mesmo roteador**: o PC pode estar no **cabo de rede** e o celular no **Wi-Fi**, sem problema nenhum.
 
 - ⚡ **Rápido de verdade**: várias conexões TCP em paralelo, cópia *zero-copy* (`sendfile`/`TransmitFile`) no envio e buffers grandes. O limite passa a ser o seu Wi-Fi, não o app.
 - ♾️ **Sem limite de tamanho**: arquivos de 100 GB ou pastas com milhares de arquivos. Nada é carregado na memória.
@@ -28,8 +32,23 @@ O Zeus manda arquivos e pastas do **PC para o celular** e do **celular para o PC
 - 🔎 **Encontra sozinho**: o PC aparece no celular (e vice-versa) automaticamente. Se a rede bloquear isso, dá para adicionar pelo IP.
 - ✅ **Você aprova**: todo envio pede confirmação do outro lado. Dá para marcar um aparelho como confiável.
 - 📤 **Integra com o Android**: “Compartilhar → Zeus” a partir da Galeria, do Gerenciador de arquivos etc.
+- ⏸️ **Pausa e retoma**: continua de onde parou, mesmo se o Wi-Fi cair, o app fechar ou o PC reiniciar.
 - 🧹 **Sem lixo**: se a transferência falhar ou for cancelada, os arquivos incompletos são apagados.
-- 🖥️ **Acesso remoto** (2.0): veja e controle o PC pelo celular ou por outro PC, como TeamViewer/AnyDesk, **sem limite de tempo** e de **qualquer rede** (4G/5G inclusive) com o Tailscale gratuito. Protegido por senha e criptografado.
+- 🔄 **Atualiza pelo próprio app**, no PC e no Android, conferindo a integridade do arquivo baixado.
+
+### Acesso remoto
+
+Como TeamViewer e AnyDesk, mas **sem conta**, **sem limite de tempo** e de **qualquer rede** (4G/5G inclusive) com o Tailscale gratuito. Protegido por senha e criptografado.
+
+- 👆 **Ponteiro no dedo**: o mouse vai para onde você toca e acompanha o dedo. Para alvos pequenos, um toque troca para o modo touchpad.
+- 🎤 **Microfone do celular no PC**: fale no celular e os programas do PC ouvem como se fosse o microfone dele. Bom para ditar para assistentes de IA, gravar áudios e entrar em reuniões.
+- ⌨️ **Teclado completo**: acentos, Ctrl/Alt/Shift/Win, F1–F12 e mais de 50 atalhos prontos, além de digitar ou ditar um texto inteiro.
+- 📁 **Arquivos do PC no celular**: navegue pelas pastas, baixe, abra no PC ou envie direto para a pasta aberta.
+- 📋 **Copiar e colar** texto entre o PC e o celular, e 📷 **print** da tela do PC salvo na Galeria.
+- ⚡ **Energia**: bloquear, reiniciar, desligar ou sair da conta do PC.
+- 📶 **Adapta-se à rede**: baixa a qualidade sozinho quando a conexão aperta, com opção de economia de dados.
+
+O que mudou em cada versão está no [CHANGELOG](CHANGELOG.md).
 
 ## Download
 
@@ -68,7 +87,7 @@ No cartão da transferência, **⏸ pausa** e **▶ continua**, dos dois lados (
 
 ### 6. Acesso remoto (controlar o PC de longe)
 
-O Zeus 2.0 mostra a tela do PC no celular (ou em outro PC) e deixa você usar mouse e teclado, como o TeamViewer e o AnyDesk, mas sem conta, sem servidor de terceiros e **sem derrubar a conexão** depois de alguns minutos.
+O Zeus mostra a tela do PC no celular (ou em outro PC) e deixa você usar mouse e teclado, como o TeamViewer e o AnyDesk, mas sem conta, sem servidor de terceiros e **sem derrubar a conexão** depois de alguns minutos.
 
 **No PC que vai ser acessado**
 1. Clique em **Acesso remoto** (no topo da janela), crie uma **senha** (mínimo 8 caracteres) e deixe **Permitir acesso a este PC** ligado.
@@ -93,7 +112,8 @@ O Zeus 2.0 mostra a tela do PC no celular (ou em outro PC) e deixa você usar mo
 
 O botão 👆 **Dedo** / ↔ **Touchpad**, na barra de cima, troca entre **Ponteiro no dedo** (padrão, a tabela acima) e **Touchpad** (o dedo empurra o ponteiro a partir de onde ele está, bom para alvos pequenos). Em **Mais** há ainda **Arrastar ao tocar**, em que arrastar um dedo já segura o botão esquerdo.
 
-**Barra de cima**: ✕ **Sair**, ← **Voltar** (pasta ou página anterior no PC; o botão/gesto Voltar do próprio celular faz o mesmo), ⌨ **Teclado**, 🖱 **Mouse**, ⚡ **Atalhos**, ⤢ **Ajustar** (volta o zoom ao normal) e ⋮ **Mais**.
+**Barra de cima**: ✕ **Sair**, ← **Voltar** (pasta ou página anterior no PC; o botão/gesto Voltar do próprio celular faz o mesmo), ⌨ **Teclado**, 🎤 **Microfone**, 👆 **Dedo** / ↔ **Touchpad**, 🖱 **Mouse**, ⚡ **Atalhos**, 📋 **Texto**, 📷 **Print**, 📁 **Arquivos**, ⤢ **Ajustar** (volta o zoom ao normal) e ⋮ **Mais**. Em telas estreitas os botões rolam para o lado.
+- 🎤 **Microfone**: o PC passa a ouvir o celular (veja abaixo).
 - **Mouse**: botões Esquerdo, Meio e Direito que ficam apertados enquanto o dedo está neles (segure Esquerdo e arraste na tela para arrastar), rolagem ▲▼, clique duplo e “próximo toque = botão direito”.
 - **Atalhos**: mais de 50 atalhos por categoria (pastas, edição, janelas, navegador, sistema, mídia) e **Energia**: bloquear, reiniciar, desligar ou sair da conta do PC, com confirmação. Também tem **Digitar texto**: escreva ou dite no celular e mande de uma vez.
 - 📁 **Arquivos**: o gerenciador de arquivos do PC. Navegue pelas pastas (Área de Trabalho, Downloads, Documentos… e as unidades), toque num arquivo para **baixar no celular** ou **abrir no PC**, segure para selecionar vários (pastas inteiras também) e use **Enviar do celular para esta pasta** para mandar arquivos direto para a pasta aberta. O Voltar do celular sobe uma pasta. Os downloads usam a transferência do Zeus (rápida e com retomada) e entram sem pedir confirmação enquanto o acesso estiver aberto.
@@ -105,7 +125,20 @@ Em **Teclado** abre o teclado do celular (acentos saem certos) junto com a **bar
 - Linha de cima: **Ctrl, Alt, Shift, Win** (um toque vale para a próxima tecla, para fazer Ctrl+C, Win+R…; dois toques prendem a tecla até você tocar de novo), Esc, Tab, Enter, ⌫, Del, setas, Home/End, PgUp/PgDn, Ins, PrtSc, F1–F12.
 - Linha de baixo: atalhos prontos (copiar, colar, recortar, desfazer, refazer, selecionar tudo, salvar, localizar, **Alt+Tab**, fechar janela, área de trabalho, Explorador, Executar, recorte de tela, Gerenciador de Tarefas, abas, zoom e volume). No Alt+Tab o Alt fica preso: toque **Tab** para passar de janela e **Alt** para escolher.
 
-Em **Mais**: enviar arquivos para o PC, Gerenciador de Tarefas, Menu Iniciar, escolher o monitor e a qualidade. O que você copia no PC vai para a área de transferência do celular, e vice-versa. Ctrl+Alt+Del não pode ser enviado por nenhum app (o Windows reserva essa combinação); use o Gerenciador de Tarefas.
+O que você copia no PC vai para a área de transferência do celular, e vice-versa. Ctrl+Alt+Del não pode ser enviado por nenhum app (o Windows reserva essa combinação); use o Gerenciador de Tarefas.
+
+Ao trocar de app e voltar, o Zeus reconecta sozinho e mantém o zoom, o painel e a pasta abertos.
+
+**Falar pelo celular: 🎤 Microfone**
+
+A sua voz sai do celular e entra no PC como um microfone. O Zeus só transporta o som: quem transcreve ou grava é o programa aberto no PC.
+
+1. **Uma vez, no PC**: instale o [VB-CABLE](https://vb-audio.com/Cable/), microfone virtual gratuito da VB-Audio (aceita doação), e reinicie o PC. O Windows só mostra um microfone aos programas se houver um driver, e é isso que o VB-CABLE faz. Em **Acesso remoto**, o Zeus do PC mostra quando está pronto. O instalador do VB-CABLE pode trocar o alto-falante e o microfone padrão do Windows: confira em *Configurações → Sistema → Som*.
+2. No acesso remoto, toque em 🎤 **Microfone** e permita o uso do microfone no celular. Espere aparecer **O PC está ouvindo**.
+3. Clique em gravar no programa do PC e fale. A barrinha mostra o volume da sua voz.
+4. Toque em 🎤 de novo para desligar.
+
+Enquanto está ligado, o Zeus deixa o microfone virtual (**CABLE Output**) como padrão do Windows e, ao desligar ou sair do acesso, devolve o que você usava. Se o programa tiver um microfone fixo nas configurações dele, escolha **CABLE Output** lá. Sair do Zeus desliga o microfone: ele nunca fica aberto em segundo plano.
 
 **Fora de casa (4G/5G ou outra rede): Tailscale**
 
@@ -228,7 +261,7 @@ core/      Protocolo, descoberta, motor de transferência e CLI (Kotlin/JVM, com
 core/…/remote/  Acesso remoto: SRP, canal AES-GCM, mensagens, servidor e visualizador
 android/   App Android (Jetpack Compose, serviço em primeiro plano, MediaStore, tela de acesso remoto)
 desktop/   App Windows/Linux (Compose Multiplatform, bandeja, arrastar e soltar, firewall)
-desktop/…/remote/  Captura de tela e SendInput (JNA), janela de acesso, Tailscale
+desktop/…/remote/  Captura de tela, SendInput e microfone virtual (JNA), janela de acesso, Tailscale
 art/       Arte do ícone e script que gera ICO/PNG/ícone adaptativo
 ```
 

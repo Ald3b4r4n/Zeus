@@ -23,6 +23,38 @@ import java.nio.file.Files
  *   java -cp ... zeus.desktop.remote.RemoteDebug <saida.png> [segundos] [larguraMax] [qualidade] [moverMouse]
  */
 object RemoteDebug {
+    /** Toca [wav] (16 kHz, mono, 16 bits) pelo Zeus, no ritmo do celular, e grava o microfone padrão do PC em [recorded]. */
+    private fun micTest(v: RemoteViewer, wav: File, recorded: File) {
+        fun mics() = AudioDevices.defaultMicrophones().map { id -> AudioDevices.microphones().firstOrNull { it.id == id }?.name }
+        println("Microfones: ${AudioDevices.microphones().map { it.name }}")
+        println("Padrão antes: ${mics()}")
+        val pcm = javax.sound.sampled.AudioSystem.getAudioInputStream(wav).use { it.readAllBytes() }
+        v.send(ViewerMsg.Mic(true))
+        Thread.sleep(2_000)
+        println("Padrão ligado: ${mics()}")
+        val format = javax.sound.sampled.AudioFormat(16_000f, 16, 1, true, false)
+        val mixer = javax.sound.sampled.AudioSystem.getMixerInfo().first { "CABLE Output" in it.name && javax.sound.sampled.AudioSystem.getMixer(it).targetLineInfo.any { l -> l.lineClass == javax.sound.sampled.TargetDataLine::class.java } }
+        val line = javax.sound.sampled.AudioSystem.getTargetDataLine(format, mixer)
+        line.open(format, 32_000)
+        line.start()
+        val heard = java.io.ByteArrayOutputStream()
+        val total = pcm.size + 32_000
+        val rec = kotlin.concurrent.thread { val b = ByteArray(640); while (heard.size() < total) heard.write(b, 0, line.read(b, 0, b.size)) }
+        val t0 = System.nanoTime()
+        for (i in 0 until pcm.size / 640) {
+            v.send(ViewerMsg.Audio(pcm.copyOfRange(i * 640, (i + 1) * 640)))
+            val wait = (i + 1) * 20L - (System.nanoTime() - t0) / 1_000_000
+            if (wait > 0) Thread.sleep(wait)
+        }
+        rec.join()
+        line.close()
+        val bytes = heard.toByteArray()
+        javax.sound.sampled.AudioSystem.write(javax.sound.sampled.AudioInputStream(bytes.inputStream(), format, bytes.size / 2L), javax.sound.sampled.AudioFileFormat.Type.WAVE, recorded)
+        v.send(ViewerMsg.Mic(false))
+        Thread.sleep(1_500)
+        println("Padrão desligado: ${mics()}")
+    }
+
     @JvmStatic
     fun main(args: Array<String>) {
         val out = File(args.getOrElse(0) { "remote-debug.png" })
@@ -87,6 +119,12 @@ object RemoteDebug {
             Thread.sleep(20)
         }
         println("Conectado em ${System.currentTimeMillis() - t0} ms")
+        if (args.getOrNull(4) == "mic") {
+            micTest(v, File(args[5]), File(args[6]))
+            v.close(); node.stop()
+            println("Depois de sair: ${AudioDevices.defaultMicrophones().map { id -> AudioDevices.microphones().firstOrNull { it.id == id }?.name }}")
+            System.exit(0)
+        }
         if (args.getOrNull(4) == "clip") v.send(ViewerMsg.GetClipboard(copyFirst = false))
         if (args.getOrNull(4) == "files") {
             v.send(ViewerMsg.ListDir(1, ""))

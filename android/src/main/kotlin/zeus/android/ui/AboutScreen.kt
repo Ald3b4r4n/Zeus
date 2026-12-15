@@ -517,7 +517,7 @@ private fun PrivacyCard() {
         CardTitle(Icons.Filled.Lock, "Privacidade")
         Spacer(Modifier.height(12.dp))
         Text(
-            "Arquivos e acesso remoto vão direto entre os seus aparelhos: pela rede local ou, fora de casa, pelo Tailscale (sempre criptografado de ponta a ponta). O Zeus não tem servidor nem nuvem. " +
+            "Arquivos e acesso remoto vão direto entre os seus aparelhos: pela rede local ou, fora de casa, pelo Tailscale (sempre criptografado de ponta a ponta). O Zeus não tem servidor nem nuvem, e o microfone do celular só é usado enquanto o botão Microfone está ligado no acesso remoto. " +
                 "O próprio Zeus só usa a internet para verificar e baixar atualizações no GitHub. " +
                 "Só aceite envios de aparelhos que você conhece e use uma senha forte no acesso remoto.",
             fontSize = 14.sp, color = Muted,

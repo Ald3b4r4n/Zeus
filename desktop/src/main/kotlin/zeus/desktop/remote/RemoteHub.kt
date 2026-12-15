@@ -146,6 +146,7 @@ class RemoteHub(private val node: ZeusNode, private val settings: DesktopSetting
     val tailscale: StateFlow<TailscaleStatus?> = _tailscale.asStateFlow()
 
     init {
+        scope.launch(Dispatchers.IO) { MicBridge.recover() }
         node.remoteHandler = server::handle
         settings.extraTrust = { server.isViewerActive(it) }
         // Envio de quem está acessando, com uma pasta escolhida no gerenciador de arquivos, vai para ela.
