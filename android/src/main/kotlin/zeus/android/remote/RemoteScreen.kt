@@ -192,6 +192,15 @@ internal class Viewport {
     }
 }
 
+/** O que um dedo faz na imagem do PC. [key] é o valor salvo nas configurações. */
+internal enum class TouchMode(val key: String, val label: String, val hint: String) {
+    FOLLOW("follow", "Ponteiro no dedo", "O ponteiro vai para onde você toca e anda com o dedo. Para arrastar algo: toque e, logo em seguida, toque de novo e arraste."),
+    DIRECT("direct", "Arrastar ao tocar", "O ponteiro vai para onde você toca, e arrastar o dedo já arrasta o item (botão esquerdo apertado)."),
+    PAD("pad", "Touchpad", "O dedo empurra o ponteiro de onde ele está. Segure Esquerdo e arraste na tela para arrastar.");
+
+    companion object { fun of(key: String) = entries.firstOrNull { it.key == key } ?: FOLLOW }
+}
+
 internal enum class Panel { NONE, MOUSE, SHORTCUTS, TEXT, FILES }
 
 /** Arquivos escolhidos no celular, à espera da conexão voltar ([dir] = pasta do PC; "" = recebidos). */
@@ -315,7 +324,12 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
     val settings = context.zeus.settings
     val state by session.viewer.state.collectAsState()
     val status by session.status.collectAsState()
-    var direct by remember { mutableStateOf(settings.remoteDirectTouch) }
+    var touchMode by remember { mutableStateOf(TouchMode.of(settings.remoteTouchMode)) }
+    fun changeTouch(m: TouchMode) {
+        touchMode = m
+        settings.remoteTouchMode = m.key
+        Toast.makeText(context, m.hint, Toast.LENGTH_LONG).show()
+    }
     var quality by remember { mutableStateOf(settings.remoteQuality) }
     var volumeKeys by remember { mutableStateOf(settings.remoteVolumeKeys) }
     var toolbar by ui::toolbar
@@ -520,7 +534,7 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
     Box(Modifier.fillMaxSize().imePadding()) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                RemoteView(session, direct, viewport, tapButton = {
+                RemoteView(session, touchMode, viewport, tapButton = {
                     if (nextRight) { nextRight = false; RemoteProtocol.BTN_RIGHT } else RemoteProtocol.BTN_LEFT
                 })
                 AndroidView(
@@ -545,8 +559,8 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
             }
             if (connected && panel == Panel.MOUSE) {
                 MousePanel(
-                    direct = direct, nextRight = nextRight,
-                    onDirect = { direct = it; settings.remoteDirectTouch = it },
+                    touchMode = touchMode, nextRight = nextRight,
+                    onTouchMode = { changeTouch(it) },
                     onNextRight = { nextRight = !nextRight },
                     onButton = { b, down -> send(ViewerMsg.MouseButton(b, down)) },
                     onWheel = { send(ViewerMsg.Wheel(0, it)) },
@@ -587,14 +601,14 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
 
         if (toolbar && panel != Panel.FILES) {
             Hud(
-                session = session, direct = direct, quality = quality, volumeKeys = volumeKeys,
+                session = session, touchMode = touchMode, quality = quality, volumeKeys = volumeKeys,
                 zoomed = viewport.zoom > 1.01f, panel = panel, keyboardOpen = imeVisible,
                 onExit = onExit,
                 onBack = { goBack() },
                 onKeyboard = { if (imeVisible) keyboard?.hide() else { keyboard?.show(); keysBar = true } },
                 onPanel = { togglePanel(it) },
                 onFit = { viewport.reset() },
-                onDirect = { direct = it; settings.remoteDirectTouch = it },
+                onTouchMode = { changeTouch(it) },
                 onQuality = { quality = it; settings.remoteQuality = it },
                 onVolumeKeys = { volumeKeys = it; settings.remoteVolumeKeys = it },
                 onKeys = { keysBar = !keysBar },
@@ -653,7 +667,7 @@ private fun HudButton(glyph: String, label: String, active: Boolean = false, col
 @Composable
 private fun Hud(
     session: AndroidViewerSession,
-    direct: Boolean,
+    touchMode: TouchMode,
     quality: String,
     volumeKeys: Boolean,
     zoomed: Boolean,
@@ -664,7 +678,7 @@ private fun Hud(
     onKeyboard: () -> Unit,
     onPanel: (Panel) -> Unit,
     onFit: () -> Unit,
-    onDirect: (Boolean) -> Unit,
+    onTouchMode: (TouchMode) -> Unit,
     onQuality: (String) -> Unit,
     onVolumeKeys: (Boolean) -> Unit,
     onKeys: () -> Unit,
@@ -686,6 +700,10 @@ private fun Hud(
         HudButton("✕", "Sair", color = Bad, onClick = onExit)
         HudButton("←", "Voltar", onClick = onBack)
         HudButton("⌨", "Teclado", active = keyboardOpen, onClick = onKeyboard)
+        // Alterna entre os dois jeitos de mover o ponteiro; o rótulo mostra o que está valendo.
+        HudButton(if (touchMode == TouchMode.PAD) "↔" else "👆", if (touchMode == TouchMode.PAD) "Touchpad" else "Dedo") {
+            onTouchMode(if (touchMode == TouchMode.PAD) TouchMode.FOLLOW else TouchMode.PAD)
+        }
         HudButton("🖱", "Mouse", active = panel == Panel.MOUSE) { onPanel(Panel.MOUSE) }
         HudButton("⚡", "Atalhos", active = panel == Panel.SHORTCUTS) { onPanel(Panel.SHORTCUTS) }
         HudButton("📋", "Texto", active = panel == Panel.TEXT) { onPanel(Panel.TEXT) }
@@ -700,8 +718,9 @@ private fun Hud(
                     text = { Text(buildString { if (rtt >= 0) append("Atraso $rtt ms · "); append(Format.speed(bps.toDouble())) }, color = Muted, fontSize = 12.sp) },
                     onClick = {}, enabled = false,
                 )
-                DropdownMenuItem(text = { Text("Modo touchpad" + if (!direct) " ✓" else "") }, onClick = { more = false; onDirect(false) })
-                DropdownMenuItem(text = { Text("Modo toque direto" + if (direct) " ✓" else "") }, onClick = { more = false; onDirect(true) })
+                TouchMode.entries.forEach { m ->
+                    DropdownMenuItem(text = { Text("Toque: ${m.label}" + if (m == touchMode) " ✓" else "") }, onClick = { more = false; onTouchMode(m) })
+                }
                 DropdownMenuItem(text = { Text("Digitar ou ditar um texto") }, onClick = { more = false; onText() })
                 DropdownMenuItem(text = { Text("Copiar e colar texto (PC ↔ celular)") }, onClick = { more = false; onPanel(Panel.TEXT) })
                 DropdownMenuItem(text = { Text("Print da tela do PC (salva no celular)") }, onClick = { more = false; onScreenshot() })
@@ -788,9 +807,9 @@ private fun HoldButton(label: String, modifier: Modifier, onPress: (Boolean) -> 
 
 @Composable
 private fun MousePanel(
-    direct: Boolean,
+    touchMode: TouchMode,
     nextRight: Boolean,
-    onDirect: (Boolean) -> Unit,
+    onTouchMode: (TouchMode) -> Unit,
     onNextRight: () -> Unit,
     onButton: (Int, Boolean) -> Unit,
     onWheel: (Int) -> Unit,
@@ -810,14 +829,13 @@ private fun MousePanel(
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
             KeyChip("Próximo toque = direito", if (nextRight) ModState.LOCKED else null) { onNextRight() }
-            KeyChip(if (direct) "Modo: toque direto" else "Modo: touchpad") { onDirect(!direct) }
+            KeyChip("Toque: ${touchMode.label}") { onTouchMode(TouchMode.entries[(touchMode.ordinal + 1) % TouchMode.entries.size]) }
             KeyChip("Clique duplo") {
                 repeat(2) { onButton(RemoteProtocol.BTN_LEFT, true); onButton(RemoteProtocol.BTN_LEFT, false) }
             }
         }
         Text(
-            if (direct) "Segure Esquerdo e arraste na tela para arrastar. Segurar o dedo na tela = botão direito."
-            else "Segure Esquerdo e arraste na tela para arrastar. Dois dedos tocando = botão direito.",
+            touchMode.hint + " Segurar o dedo na tela = botão direito.",
             color = Muted, fontSize = 11.sp,
         )
     }
@@ -943,14 +961,15 @@ private fun span(ps: List<PointerInputChange>) =
 
 /**
  * A imagem do PC com os gestos.
- * Touchpad: arrastar move o cursor, toque = clique, dois dedos tocando = botão direito, três = meio,
- * toque e depois arrastar = arrastar segurando, segurar = botão direito.
- * Toque direto: toca onde clica, segurar = botão direito, arrastar = arrastar segurando.
- * Nos dois: pinça = zoom no ponto dos dedos (arrastando os dois dedos junto move a imagem);
- * dois dedos arrastando = rolar, com inércia (no toque direto com zoom, move a imagem).
+ * [TouchMode.FOLLOW]: o ponteiro vai para onde o dedo toca e anda junto dele; toque = clique,
+ * tocar e em seguida arrastar = arrastar segurando. [TouchMode.DIRECT]: igual, mas arrastar já segura
+ * o botão. [TouchMode.PAD]: touchpad, o dedo empurra o ponteiro a partir de onde ele está.
+ * Em todos: segurar ou dois dedos tocando = botão direito, três = meio; pinça = zoom no ponto dos
+ * dedos (arrastando os dois dedos junto move a imagem); dois dedos arrastando = rolar, com inércia
+ * (fora do touchpad, com zoom, move a imagem).
  */
 @Composable
-private fun RemoteView(session: AndroidViewerSession, direct: Boolean, vp: Viewport, tapButton: () -> Int) {
+private fun RemoteView(session: AndroidViewerSession, touchMode: TouchMode, vp: Viewport, tapButton: () -> Int) {
     val version by session.frameVersion.collectAsState()
     val hostCursor by session.cursor.collectAsState()
     val haptic = LocalHapticFeedback.current
@@ -999,7 +1018,7 @@ private fun RemoteView(session: AndroidViewerSession, direct: Boolean, vp: Viewp
     }
 
     Canvas(
-        Modifier.fillMaxSize().onSizeChanged { vp.view = it }.pointerInput(direct) { gestures(direct, vp, haptic, density, ::frameSize, ::moveTo, ::click, { b, down -> session.viewer.send(ViewerMsg.MouseButton(b, down)) }, tapButton, ::scrollBy, { cursor }, { touching = it }, { lastTapUp }, { lastTapUp = it }) },
+        Modifier.fillMaxSize().onSizeChanged { vp.view = it }.pointerInput(touchMode) { gestures(touchMode, vp, haptic, density, ::frameSize, ::moveTo, ::click, { b, down -> session.viewer.send(ViewerMsg.MouseButton(b, down)) }, tapButton, ::scrollBy, { cursor }, { touching = it }, { lastTapUp }, { lastTapUp = it }) },
     ) {
         @Suppress("UNUSED_EXPRESSION") version
         val img = session.frameImage ?: return@Canvas
@@ -1013,10 +1032,10 @@ private fun RemoteView(session: AndroidViewerSession, direct: Boolean, vp: Viewp
             dstSize = IntSize((f.width * s).toInt().coerceAtLeast(1), (f.height * s).toInt().coerceAtLeast(1)),
             filterQuality = if (s < 1f) FilterQuality.Medium else FilterQuality.Low,
         )
-        // Cursor na posição local (no toque direto, a ponta da seta fica exatamente sob o dedo, sem esperar
+        // Cursor na posição local (fora do touchpad, a ponta da seta fica exatamente sob o dedo, sem esperar
         // a rede), com contorno para aparecer em qualquer fundo.
         val c = cursor.takeIf { it.x >= 0 }
-        if (c != null && (!direct || touching || hostCursor?.visible != false)) {
+        if (c != null && (touchMode == TouchMode.PAD || touching || hostCursor?.visible != false)) {
             val k = 22.dp.toPx() / 30f
             translate(o.x + c.x * s, o.y + c.y * s) {
                 if (hostCursor?.shape == RemoteProtocol.CURSOR_TEXT) {
@@ -1043,7 +1062,7 @@ private fun RemoteView(session: AndroidViewerSession, direct: Boolean, vp: Viewp
 }
 
 private suspend fun PointerInputScope.gestures(
-    direct: Boolean,
+    touchMode: TouchMode,
     vp: Viewport,
     haptic: androidx.compose.ui.hapticfeedback.HapticFeedback,
     density: Float,
@@ -1059,6 +1078,8 @@ private suspend fun PointerInputScope.gestures(
     setLastTapUp: (Long) -> Unit,
 ) = coroutineScope {
     val slop = viewConfiguration.touchSlop
+    val atFinger = touchMode != TouchMode.PAD
+    var lastTapPos = Offset.Zero
     var fling: Job? = null
     awaitPointerEventScope {
         while (true) {
@@ -1080,10 +1101,13 @@ private suspend fun PointerInputScope.gestures(
             var lastSpan = 0f
             var lastCentroid = Offset.Zero
             val tracker = VelocityTracker()
-            val tapThenDrag = !direct && downAt - lastTapUp() < 300
-            // Toque direto nas faixas pretas em volta da imagem não vira clique na borda do PC.
-            val inside = !direct || vp.contains(start, f, 12f * density)
-            if (direct && inside) moveTo(vp.toFrame(start, f))
+            // Segundo toque no mesmo lugar: mantém o ponteiro no ponto do primeiro, senão o Windows não
+            // reconhece o clique duplo (o dedo nunca cai no mesmo pixel).
+            val again = downAt - lastTapUp() < 350 && (!atFinger || (start - lastTapPos).getDistance() < 16f * density)
+            val tapThenDrag = touchMode != TouchMode.DIRECT && again
+            // Tocar nas faixas pretas em volta da imagem não vira clique na borda do PC.
+            val inside = !atFinger || vp.contains(start, f, 12f * density)
+            if (atFinger && inside && !again) moveTo(vp.toFrame(start, f))
 
             while (true) {
                 val next = withTimeoutOrNull(50) { awaitPointerEvent() }
@@ -1113,8 +1137,8 @@ private suspend fun PointerInputScope.gestures(
                     val d = c.positionChange()
                     if (!moved && (c.position - start).getDistance() > slop) moved = true
                     if (moved && !longDone && inside) {
-                        if (direct) {
-                            if (!dragging) {
+                        if (atFinger) {
+                            if (!dragging && (touchMode == TouchMode.DIRECT || tapThenDrag)) {
                                 dragging = true
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 button(RemoteProtocol.BTN_LEFT, true)
@@ -1144,7 +1168,7 @@ private suspend fun PointerInputScope.gestures(
                     val sp = span(pressed)
                     if (mode == 0) {
                         if (abs(sp - startSpan) > slop * 1.5f) mode = 1
-                        else if ((c - startCentroid).getDistance() > slop) mode = if (direct && vp.zoom > 1.01f) 3 else 2
+                        else if ((c - startCentroid).getDistance() > slop) mode = if (atFinger && vp.zoom > 1.01f) 3 else 2
                         if (mode != 0) moved = true
                     }
                     when (mode) {
@@ -1165,7 +1189,10 @@ private suspend fun PointerInputScope.gestures(
                     1 -> {
                         val b = tapButton()
                         click(b)
-                        if (b == RemoteProtocol.BTN_LEFT) setLastTapUp(SystemClock.uptimeMillis())
+                        if (b == RemoteProtocol.BTN_LEFT) {
+                            setLastTapUp(SystemClock.uptimeMillis())
+                            if (!again) lastTapPos = start
+                        }
                     }
                     2 -> click(RemoteProtocol.BTN_RIGHT)
                     else -> click(RemoteProtocol.BTN_MIDDLE)

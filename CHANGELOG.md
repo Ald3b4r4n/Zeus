@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.0 — 2026-12-15
+
+- Acesso remoto: o ponteiro do mouse agora vai direto para onde você toca e anda junto do dedo. Este é o novo modo padrão; não é preciso mais buscar o ponteiro pela tela.
+- Acesso remoto: dois toques rápidos no mesmo lugar viram clique duplo com mais precisão. Para arrastar algo, toque e, logo em seguida, toque de novo e arraste.
+- Acesso remoto: o modo touchpad continua disponível. O botão 👆 Dedo / ↔ Touchpad, na barra de cima, troca entre os dois com um toque.
+
 ## 2.2.2 — 2026-12-14
 
 - Acesso remoto: ao trocar para outro app e voltar, o mouse, o teclado e os painéis voltam a funcionar sem precisar fechar o Zeus. O zoom, o painel aberto e a pasta dos Arquivos continuam como estavam.

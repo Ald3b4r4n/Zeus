@@ -81,14 +81,17 @@ O Zeus 2.0 mostra a tela do PC no celular (ou em outro PC) e deixa você usar mo
 
 **Gestos no celular**
 
-| Modo touchpad (padrão) | Toque direto |
+| Gesto | O que faz |
 |---|---|
-| Arrastar um dedo move o cursor | Tocar clica onde você tocou |
-| Toque = clique; dois dedos tocando = botão direito; três = botão do meio | Segurar = botão direito |
-| Segurar = botão direito | Arrastar = arrastar segurando |
-| Toque e depois arraste = arrastar segurando | Dois dedos = rolar (com zoom, move a imagem) |
-| Dois dedos arrastando = rolar, com inércia | |
-| **Pinça = zoom no ponto dos dedos** (mover os dois dedos durante a pinça arrasta a imagem; a imagem acompanha o cursor) | Pinça = zoom no ponto dos dedos |
+| Tocar | O ponteiro vai para o ponto exato do dedo e clica |
+| Arrastar um dedo | O ponteiro anda junto do dedo, sem apertar nada |
+| Dois toques rápidos | Clique duplo |
+| Tocar e, logo em seguida, tocar de novo e arrastar | Arrastar segurando o botão esquerdo (mover arquivo, selecionar texto) |
+| Segurar, ou dois dedos tocando | Botão direito (três dedos = botão do meio) |
+| Dois dedos arrastando | Rolar, com inércia (com zoom, move a imagem) |
+| Pinça | Zoom no ponto dos dedos |
+
+O botão 👆 **Dedo** / ↔ **Touchpad**, na barra de cima, troca entre **Ponteiro no dedo** (padrão, a tabela acima) e **Touchpad** (o dedo empurra o ponteiro a partir de onde ele está, bom para alvos pequenos). Em **Mais** há ainda **Arrastar ao tocar**, em que arrastar um dedo já segura o botão esquerdo.
 
 **Barra de cima**: ✕ **Sair**, ← **Voltar** (pasta ou página anterior no PC; o botão/gesto Voltar do próprio celular faz o mesmo), ⌨ **Teclado**, 🖱 **Mouse**, ⚡ **Atalhos**, ⤢ **Ajustar** (volta o zoom ao normal) e ⋮ **Mais**.
 - **Mouse**: botões Esquerdo, Meio e Direito que ficam apertados enquanto o dedo está neles (segure Esquerdo e arraste na tela para arrastar), rolagem ▲▼, clique duplo e “próximo toque = botão direito”.
@@ -96,7 +99,7 @@ O Zeus 2.0 mostra a tela do PC no celular (ou em outro PC) e deixa você usar mo
 - 📁 **Arquivos**: o gerenciador de arquivos do PC. Navegue pelas pastas (Área de Trabalho, Downloads, Documentos… e as unidades), toque num arquivo para **baixar no celular** ou **abrir no PC**, segure para selecionar vários (pastas inteiras também) e use **Enviar do celular para esta pasta** para mandar arquivos direto para a pasta aberta. O Voltar do celular sobe uma pasta. Os downloads usam a transferência do Zeus (rápida e com retomada) e entram sem pedir confirmação enquanto o acesso estiver aberto.
 - 📋 **Texto**: **Copiar o selecionado no PC** leva o texto para a área de transferência do celular; **Colar no PC** põe o texto copiado no celular onde estiver o cursor no PC (clique antes no campo). Se o programa não aceitar colar, use **Digitar no PC**.
 - 📷 **Print**: salva a tela do PC como imagem na Galeria do celular (Imagens/Zeus). Nada fica salvo no PC. A imagem sai no tamanho da qualidade em uso.
-- **Mais**: modo touchpad ou toque direto, enviar arquivos, monitor, qualidade e “volume do celular controla o PC”.
+- **Mais**: modo do toque, enviar arquivos, monitor, qualidade e “volume do celular controla o PC”.
 
 Em **Teclado** abre o teclado do celular (acentos saem certos) junto com a **barra de teclas**:
 - Linha de cima: **Ctrl, Alt, Shift, Win** (um toque vale para a próxima tecla, para fazer Ctrl+C, Win+R…; dois toques prendem a tecla até você tocar de novo), Esc, Tab, Enter, ⌫, Del, setas, Home/End, PgUp/PgDn, Ins, PrtSc, F1–F12.

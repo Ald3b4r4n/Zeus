@@ -158,10 +158,10 @@ class AndroidSettings(context: Context) : NodeSettings {
     fun saveRemoteKey(peerId: String, key: zeus.core.remote.SavedRemoteKey) = edit { putString("remoteKey.$peerId", key.encode()) }
     fun forgetRemoteKey(peerId: String) = edit { remove("remoteKey.$peerId") }
 
-    /** Acesso remoto: true = toque direto (toca onde clica); false = touchpad (dedo move o cursor). */
-    var remoteDirectTouch: Boolean
-        get() = prefs.getBoolean("remoteDirectTouch", false)
-        set(v) = edit { putBoolean("remoteDirectTouch", v) }
+    /** Acesso remoto: "follow" (ponteiro junto do dedo, padrão), "direct" (arrastar segura o botão) ou "pad" (touchpad). */
+    var remoteTouchMode: String
+        get() = prefs.getString("remoteTouchMode", null) ?: if (prefs.getBoolean("remoteDirectTouch", false)) "direct" else "follow"
+        set(v) = edit { putString("remoteTouchMode", v) }
 
     /** Acesso remoto: os botões de volume do celular mudam o volume do PC. */
     var remoteVolumeKeys: Boolean
