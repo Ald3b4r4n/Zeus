@@ -42,6 +42,7 @@ Como TeamViewer e AnyDesk, mas **sem conta**, **sem limite de tempo** e de **qua
 
 - 👆 **Ponteiro no dedo**: o mouse vai para onde você toca e acompanha o dedo. Para alvos pequenos, um toque troca para o modo touchpad.
 - 🎤 **Microfone do celular no PC**: fale no celular e os programas do PC ouvem como se fosse o microfone dele. Bom para ditar para assistentes de IA, gravar áudios e entrar em reuniões.
+- 🎮 **Gamepad**: o celular vira um controle de Xbox para os jogos do PC, com a tela do jogo atrás dos botões. Bom para testar um jogo em desenvolvimento longe do PC.
 - ⌨️ **Teclado completo**: acentos, Ctrl/Alt/Shift/Win, F1–F12 e mais de 50 atalhos prontos, além de digitar ou ditar um texto inteiro.
 - 📁 **Arquivos do PC no celular**: navegue pelas pastas, baixe, abra no PC ou envie direto para a pasta aberta.
 - 📋 **Copiar e colar** texto entre o PC e o celular, e 📷 **print** da tela do PC salvo na Galeria.
@@ -112,9 +113,10 @@ O Zeus mostra a tela do PC no celular (ou em outro PC) e deixa você usar mouse 
 
 O botão 👆 **Dedo** / ↔ **Touchpad**, na barra de cima, troca entre **Ponteiro no dedo** (padrão, a tabela acima) e **Touchpad** (o dedo empurra o ponteiro a partir de onde ele está, bom para alvos pequenos). Em **Mais** há ainda **Arrastar ao tocar**, em que arrastar um dedo já segura o botão esquerdo.
 
-**Barra de cima**: ✕ **Sair**, ← **Voltar** (pasta ou página anterior no PC; o botão/gesto Voltar do próprio celular faz o mesmo), ⌨ **Teclado**, 🎤 **Microfone**, 👆 **Dedo** / ↔ **Touchpad**, 🖱 **Mouse**, ⚡ **Atalhos**, 📋 **Texto**, 📷 **Print**, 📁 **Arquivos**, ⤢ **Ajustar** (volta o zoom ao normal) e ⋮ **Mais**. Em telas estreitas os botões rolam para o lado.
+**Barra de cima**: ✕ **Sair**, ← **Voltar** (pasta ou página anterior no PC; o botão/gesto Voltar do próprio celular faz o mesmo), ⌨ **Teclado**, 🎤 **Microfone**, 👆 **Dedo** / ↔ **Touchpad**, 🖱 **Mouse**, 🎮 **Gamepad**, ⚡ **Atalhos**, 📋 **Texto**, 📷 **Print**, 📁 **Arquivos**, ⤢ **Ajustar** (volta o zoom ao normal) e ⋮ **Mais**. Em telas estreitas os botões rolam para o lado.
 - 🎤 **Microfone**: o PC passa a ouvir o celular (veja abaixo).
-- **Mouse**: botões Esquerdo, Meio e Direito que ficam apertados enquanto o dedo está neles (segure Esquerdo e arraste na tela para arrastar), rolagem ▲▼, clique duplo e “próximo toque = botão direito”.
+- 🎮 **Gamepad**: controle de Xbox na tela (veja abaixo).
+- **Mouse**: botões Esquerdo, Meio e Direito que ficam apertados enquanto o dedo está neles (segure Esquerdo e arraste na tela para arrastar), rolagem ▲▼, clique duplo, **Tocar = direito** (o próximo toque na tela vale como botão direito) e **Modo** (o que o dedo faz na tela).
 - **Atalhos**: mais de 50 atalhos por categoria (pastas, edição, janelas, navegador, sistema, mídia) e **Energia**: bloquear, reiniciar, desligar ou sair da conta do PC, com confirmação. Também tem **Digitar texto**: escreva ou dite no celular e mande de uma vez.
 - 📁 **Arquivos**: o gerenciador de arquivos do PC. Navegue pelas pastas (Área de Trabalho, Downloads, Documentos… e as unidades), toque num arquivo para **baixar no celular** ou **abrir no PC**, segure para selecionar vários (pastas inteiras também) e use **Enviar do celular para esta pasta** para mandar arquivos direto para a pasta aberta. O Voltar do celular sobe uma pasta. Os downloads usam a transferência do Zeus (rápida e com retomada) e entram sem pedir confirmação enquanto o acesso estiver aberto.
 - 📋 **Texto**: **Copiar o selecionado no PC** leva o texto para a área de transferência do celular; **Colar no PC** põe o texto copiado no celular onde estiver o cursor no PC (clique antes no campo). Se o programa não aceitar colar, use **Digitar no PC**.
@@ -139,6 +141,19 @@ A sua voz sai do celular e entra no PC como um microfone. O Zeus só transporta 
 4. Toque em 🎤 de novo para desligar.
 
 Enquanto está ligado, o Zeus deixa o microfone virtual (**CABLE Output**) como padrão do Windows e, ao desligar ou sair do acesso, devolve o que você usava. Se o programa tiver um microfone fixo nas configurações dele, escolha **CABLE Output** lá. Sair do Zeus desliga o microfone: ele nunca fica aberto em segundo plano.
+
+**Jogar pelo celular: 🎮 Gamepad**
+
+1. **Uma vez, no PC**: instale o [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases/latest), driver gratuito e de código aberto que cria o controle virtual. O Windows pede permissão numa tela que não aparece no acesso remoto, então faça isso no próprio PC. O projeto foi encerrado em 2023 e não recebe mais atualizações. Em **Acesso remoto**, o Zeus do PC mostra quando está pronto.
+2. No acesso remoto, toque em 🎮 **Gamepad**. O celular deita sozinho e os botões aparecem por cima da imagem.
+3. Para sair, toque em **✕ Sair** ou use o Voltar do celular duas vezes.
+
+Os jogos veem um controle de Xbox 360 com fio (XInput), com a mesma disposição: A, B, X, Y, direcional, LB/RB, LT/RT, L3/R3, View, Menu e Home.
+- **Analógicos**: encoste em qualquer ponto do círculo e arraste. O centro é onde o dedo encostou.
+- **Gatilhos**: encostar aperta até o fundo; arraste o dedo para baixo para aliviar.
+- **A/B/X/Y**: deslize o polegar de um para o outro sem levantar; entre dois botões, aperta os dois.
+
+O controle fica conectado enquanto o gamepad está aberto. Se a rede travar, o PC solta os comandos em até 2 segundos. A imagem tem o atraso da rede: serve bem para testar, não para jogos que exigem reflexo.
 
 **Fora de casa (4G/5G ou outra rede): Tailscale**
 
@@ -261,7 +276,7 @@ core/      Protocolo, descoberta, motor de transferência e CLI (Kotlin/JVM, com
 core/…/remote/  Acesso remoto: SRP, canal AES-GCM, mensagens, servidor e visualizador
 android/   App Android (Jetpack Compose, serviço em primeiro plano, MediaStore, tela de acesso remoto)
 desktop/   App Windows/Linux (Compose Multiplatform, bandeja, arrastar e soltar, firewall)
-desktop/…/remote/  Captura de tela, SendInput e microfone virtual (JNA), janela de acesso, Tailscale
+desktop/…/remote/  Captura de tela, SendInput, microfone e controle virtuais (JNA), janela de acesso, Tailscale
 art/       Arte do ícone e script que gera ICO/PNG/ícone adaptativo
 ```
 

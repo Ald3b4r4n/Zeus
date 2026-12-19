@@ -21,9 +21,16 @@ O que ficou para depois. Itens marcados com [x] já saíram numa versão.
 - [ ] Teclado físico/Bluetooth ligado ao celular mandando teclas direto (incluindo atalhos).
 - [ ] Mais de um monitor ao mesmo tempo (hoje é um por vez).
 - [ ] Microfone também na janela do PC que acessa outro PC (hoje só no celular).
+- [ ] Microfone: escolher entre o do celular e o do fone (o Bluetooth precisa ser pedido ao Android).
+- [ ] Microfone: redução de ruído opcional, para lugares barulhentos.
+- [ ] Gamepad: usar um controle físico ligado ao celular (GameSir, Xbox…) e repassar os comandos ao PC.
+- [ ] Gamepad: vibração do jogo no celular.
+- [ ] Gamepad: mudar o tamanho, a posição e a transparência dos botões.
 
 ## Testes que dependem do celular
 
+- [x] Microfone do celular no PC: ditado pelo acesso remoto, em ambiente externo (2.4.0).
+- [ ] Gamepad e painel do Mouse compacto: conferir no Poco X8 Pro (2.5.0).
 - [ ] Microfone do celular no PC: gravar um áudio no Antigravity pelo acesso remoto (2.4.0).
 - [ ] Conferir no Poco X8 Pro: barra de teclas, painel Mouse, Atalhos, Energia, Voltar (2.0.2–2.0.3).
 - [ ] Conferir o gerenciador de arquivos: navegar, baixar, abrir no PC, enviar para a pasta (2.1.0).

@@ -152,6 +152,8 @@ sealed class HostMsg {
     data class Notice(val text: String) : HostMsg()
     /** Resposta a [ViewerMsg.Mic]: [on] = a voz está entrando no PC; [error] = por que não deu. */
     data class MicState(val on: Boolean, val error: String?) : HostMsg()
+    /** Resposta a [ViewerMsg.Gamepad]: [on] = o controle está conectado no PC; [error] = por que não deu. */
+    data class GamepadState(val on: Boolean, val error: String?) : HostMsg()
 
     fun encode(): Pair<Int, ByteArray> {
         val bos = ByteArrayOutputStream()
@@ -181,6 +183,7 @@ sealed class HostMsg {
             }
             is Notice -> { o.writeUTF(text); 8 }
             is MicState -> { o.writeBoolean(on); o.writeBoolean(error != null); if (error != null) o.writeUTF(error); 9 }
+            is GamepadState -> { o.writeBoolean(on); o.writeBoolean(error != null); if (error != null) o.writeUTF(error); 10 }
         }
         o.flush()
         return type to bos.toByteArray()
@@ -218,6 +221,7 @@ sealed class HostMsg {
                 }
                 8 -> Notice(i.readUTF())
                 9 -> MicState(i.readBoolean(), if (i.readBoolean()) i.readUTF() else null)
+                10 -> GamepadState(i.readBoolean(), if (i.readBoolean()) i.readUTF() else null)
                 else -> null // versão mais nova: ignora
             }
         }
@@ -260,6 +264,10 @@ sealed class ViewerMsg {
     data class Mic(val on: Boolean) : ViewerMsg()
     /** Pedaço de voz ([RemoteProtocol.MIC_RATE] Hz, 16 bits, mono, little-endian). */
     class Audio(val pcm: ByteArray) : ViewerMsg()
+    /** Conecta ou desconecta um controle de Xbox no PC. Resposta: [HostMsg.GamepadState]. PCs antes do 2.5.0 ignoram. */
+    data class Gamepad(val on: Boolean) : ViewerMsg()
+    /** Estado completo do controle, a cada mudança. */
+    data class PadInput(val state: PadState) : ViewerMsg()
 
     fun encode(): Pair<Int, ByteArray> {
         val bos = ByteArrayOutputStream()
@@ -285,6 +293,12 @@ sealed class ViewerMsg {
             is PasteText -> { writeText(o, text); 37 }
             is Mic -> { o.writeBoolean(on); 38 }
             is Audio -> { require(pcm.size <= RemoteProtocol.MAX_AUDIO) { "áudio longo demais" }; o.write(pcm); 39 }
+            is Gamepad -> { o.writeBoolean(on); 40 }
+            is PadInput -> {
+                o.writeShort(state.buttons); o.writeByte(state.lt); o.writeByte(state.rt)
+                o.writeShort(state.lx); o.writeShort(state.ly); o.writeShort(state.rx); o.writeShort(state.ry)
+                41
+            }
         }
         o.flush()
         return type to bos.toByteArray()
@@ -314,6 +328,11 @@ sealed class ViewerMsg {
                 37 -> PasteText(readText(i))
                 38 -> Mic(i.readBoolean())
                 39 -> if (data.size > RemoteProtocol.MAX_AUDIO) throw IOException("áudio inválido") else Audio(data)
+                40 -> Gamepad(i.readBoolean())
+                41 -> PadInput(PadState(
+                    i.readUnsignedShort(), i.readUnsignedByte(), i.readUnsignedByte(),
+                    i.readShort().toInt(), i.readShort().toInt(), i.readShort().toInt(), i.readShort().toInt(),
+                ))
                 else -> null
             }
         }

@@ -70,6 +70,8 @@ class ScreenHost(private val session: RemoteHostSession, private val files: Remo
     @Volatile private var clipboardFromViewer: String? = null
     private val micLock = Any()
     @Volatile private var micWanted = false
+    private val padLock = Any()
+    @Volatile private var padWanted = false
 
     private val screen: RemoteScreen get() = screens.getOrElse(screenIndex) { screens.first() }
 
@@ -150,6 +152,8 @@ class ScreenHost(private val session: RemoteHostSession, private val files: Remo
             }
             is ViewerMsg.Mic -> { micWanted = msg.on; background { applyMic() } }
             is ViewerMsg.Audio -> MicBridge.write(this, msg.pcm)
+            is ViewerMsg.Gamepad -> { padWanted = msg.on; background { applyPad() } }
+            is ViewerMsg.PadInput -> { GamepadBridge.input(this, session.viewer.viewerId, msg.state); input() }
             is ViewerMsg.UploadTo -> files?.uploadTo(session.viewer, msg.path.ifBlank { null })
             else -> Unit
         }
@@ -160,6 +164,14 @@ class ScreenHost(private val session: RemoteHostSession, private val files: Remo
         if (!micWanted || !running) { MicBridge.stop(this); session.send(HostMsg.MicState(false, null)); return@synchronized }
         val error = MicBridge.start(this, session.viewer.viewerId)
         session.send(HostMsg.MicState(error == null, error))
+    }
+
+    /** Conectar um controle leva até alguns segundos; vale sempre o último pedido. */
+    private fun applyPad() = synchronized(padLock) {
+        val id = session.viewer.viewerId
+        if (!padWanted || !running) { GamepadBridge.stop(this, id); session.send(HostMsg.GamepadState(false, null)); return@synchronized }
+        val error = GamepadBridge.start(this, id)
+        session.send(HostMsg.GamepadState(error == null, error))
     }
 
     /** Tarefas que podem demorar (pastas grandes, disco lento) não seguram o mouse e o teclado. */
@@ -191,6 +203,7 @@ class ScreenHost(private val session: RemoteHostSession, private val files: Remo
         heldKeys.clear()
         heldButtons.clear()
         background { synchronized(micLock) { MicBridge.stop(this) } }
+        background { synchronized(padLock) { GamepadBridge.stop(this, session.viewer.viewerId) } }
         wake()
     }
 

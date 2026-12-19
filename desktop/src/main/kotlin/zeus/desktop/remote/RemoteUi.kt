@@ -91,6 +91,8 @@ fun RemoteHostDialog(hub: RemoteHub, settings: DesktopSettings, onClose: () -> U
 
     LaunchedEffect(Unit) { hub.refreshTailscale() }
     LaunchedEffect(Unit) { micReady = withContext(Dispatchers.IO) { MicBridge.installed } }
+    var padReady by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(Unit) { padReady = withContext(Dispatchers.IO) { GamepadBridge.installed } }
 
     LaunchedEffect(saving) {
         if (!saving) return@LaunchedEffect
@@ -170,6 +172,21 @@ fun RemoteHostDialog(hub: RemoteHub, settings: DesktopSettings, onClose: () -> U
                     false -> {
                         Text("Para falar no celular e os programas deste PC ouvirem, instale o microfone virtual VB-CABLE (gratuito, da VB-Audio) e reinicie o PC.", fontSize = 13.sp)
                         OutlinedButton(onClick = { openUrl(MicBridge.INSTALL_URL) }) { Text("Baixar o VB-CABLE") }
+                    }
+                }
+
+                HorizontalDivider()
+                Text("Gamepad do celular", fontWeight = FontWeight.SemiBold)
+                when (padReady) {
+                    null -> Text("Verificando…", color = Muted, fontSize = 13.sp)
+                    true -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        Spacer(Modifier.size(8.dp).clip(CircleShape).background(Ok))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Pronto. No acesso pelo celular, toque em 🎮 Gamepad: os jogos deste PC veem um controle de Xbox.", fontSize = 13.sp)
+                    }
+                    false -> {
+                        Text("Para usar o celular como controle de Xbox, instale o driver ViGEmBus (gratuito, de código aberto).", fontSize = 13.sp)
+                        OutlinedButton(onClick = { openUrl(GamepadBridge.INSTALL_URL) }) { Text("Baixar o ViGEmBus") }
                     }
                 }
 

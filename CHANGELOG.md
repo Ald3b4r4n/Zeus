@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.5.0 — 2026-12-19
+
+- Acesso remoto: novo 🎮 Gamepad. O celular deita sozinho e vira um controle de Xbox por cima da tela do PC, com todos os botões, gatilhos e analógicos. Os jogos do PC veem um controle de Xbox 360 de verdade.
+- Acesso remoto: se a conexão cair ou você sair do app, o PC solta todos os comandos do gamepad e desconecta o controle.
+- Acesso remoto: painel do Mouse mais compacto, sem botão cortado. Ele não abre mais junto com as duas linhas de teclas, e a tela do PC aparece bem maior.
+- PC: em Acesso remoto, o Zeus mostra se o gamepad está pronto. Ele usa o ViGEmBus, gratuito, instalado à parte.
+
 ## 2.4.0 — 2026-12-15
 
 - Acesso remoto: novo botão 🎤 Microfone. Você fala no celular e os programas do PC ouvem como se fosse o microfone dele (gravar áudio, ditado por voz, reuniões).

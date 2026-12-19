@@ -8,6 +8,8 @@ import zeus.core.LocalDirSinkProvider
 import zeus.core.NodeSettings
 import zeus.core.ZeusNode
 import zeus.core.remote.HostMsg
+import zeus.core.remote.Pad
+import zeus.core.remote.PadState
 import zeus.core.remote.RemoteCredentials
 import zeus.core.remote.RemoteHostConfig
 import zeus.core.remote.RemoteHostServer
@@ -23,6 +25,58 @@ import java.nio.file.Files
  *   java -cp ... zeus.desktop.remote.RemoteDebug <saida.png> [segundos] [larguraMax] [qualidade] [moverMouse]
  */
 object RemoteDebug {
+    /** Liga o gamepad pelo Zeus e confere, pelo XInput (o que os jogos leem), se cada comando chega igual. */
+    private fun padTest(v: RemoteViewer) {
+        val xinput = com.sun.jna.Function.getFunction("xinput1_4", "XInputGetState")
+        fun read(slot: Int): PadState? {
+            val m = com.sun.jna.Memory(16)
+            if (xinput.invokeInt(arrayOf(slot, m)) != 0) return null
+            fun s(at: Long) = m.getShort(at).toInt()
+            return PadState(s(4) and 0xFFFF, m.getByte(6).toInt() and 0xFF, m.getByte(7).toInt() and 0xFF, s(8), s(10), s(12), s(14))
+        }
+        fun slots() = (0..3).filter { read(it) != null }
+        val before = slots()
+        println("Controles antes: $before")
+        v.send(ViewerMsg.Gamepad(true))
+        val t0 = System.currentTimeMillis()
+        while (slots() == before && System.currentTimeMillis() - t0 < 8_000) Thread.sleep(20)
+        val slot = (slots() - before.toSet()).firstOrNull()
+        if (slot == null) { println("FALHOU: nenhum controle novo no XInput"); return }
+        println("Controle no slot $slot em ${System.currentTimeMillis() - t0} ms")
+        Thread.sleep(500)
+        val named = listOf("A" to Pad.A, "B" to Pad.B, "X" to Pad.X, "Y" to Pad.Y, "LB" to Pad.LB, "RB" to Pad.RB, "L3" to Pad.L3, "R3" to Pad.R3, "Menu" to Pad.MENU, "View" to Pad.VIEW, "Cima" to Pad.UP, "Baixo" to Pad.DOWN, "Esquerda" to Pad.LEFT, "Direita" to Pad.RIGHT)
+        val cases = named.map { (n, b) -> n to PadState(b) } + listOf(
+            "LT" to PadState(lt = 255), "RT meio" to PadState(rt = 128),
+            "Analógico E cima" to PadState(ly = 32767), "Analógico E esquerda" to PadState(lx = -32768),
+            "Analógico D" to PadState(rx = 20000, ry = -15000),
+            "Tudo junto" to PadState(Pad.A or Pad.LB or Pad.UP, 200, 100, 1000, -2000, 3000, -4000), "Solto" to PadState.NEUTRAL,
+        )
+        var bad = 0
+        val times = ArrayList<Long>()
+        for ((name, want) in cases) {
+            val at = System.nanoTime()
+            v.send(ViewerMsg.PadInput(want))
+            while (read(slot) != want && System.nanoTime() - at < 1_000_000_000) Thread.sleep(1)
+            val got = read(slot)
+            if (got == want) times += (System.nanoTime() - at) / 1_000_000 else { bad++; println("FALHOU $name: esperado $want, lido $got") }
+        }
+        println("Comandos certos: ${cases.size - bad} de ${cases.size}, atraso médio ${times.average().toInt()} ms, máximo ${times.maxOrNull()} ms")
+        // Celular em silêncio com um botão apertado: o PC solta sozinho.
+        v.send(ViewerMsg.PadInput(PadState(Pad.A)))
+        Thread.sleep(1_000)
+        val held = read(slot)
+        Thread.sleep(1_500)
+        println("Rede travada: 1 s depois $held; 2,5 s depois ${read(slot)}")
+        v.send(ViewerMsg.PadInput(PadState(Pad.B)))
+        Thread.sleep(300)
+        println("B apertado antes de a conexão cair: ${read(slot)}")
+    }
+
+    private fun padSlots(): List<Int> {
+        val xinput = com.sun.jna.Function.getFunction("xinput1_4", "XInputGetState")
+        return (0..3).filter { xinput.invokeInt(arrayOf(it, com.sun.jna.Memory(16))) == 0 }
+    }
+
     /** Toca [wav] (16 kHz, mono, 16 bits) pelo Zeus, no ritmo do celular, e grava o microfone padrão do PC em [recorded]. */
     private fun micTest(v: RemoteViewer, wav: File, recorded: File) {
         fun mics() = AudioDevices.defaultMicrophones().map { id -> AudioDevices.microphones().firstOrNull { it.id == id }?.name }
@@ -123,6 +177,14 @@ object RemoteDebug {
             micTest(v, File(args[5]), File(args[6]))
             v.close(); node.stop()
             println("Depois de sair: ${AudioDevices.defaultMicrophones().map { id -> AudioDevices.microphones().firstOrNull { it.id == id }?.name }}")
+            System.exit(0)
+        }
+        if (args.getOrNull(4) == "pad") {
+            padTest(v)
+            v.close()
+            Thread.sleep(2_500)
+            println("Controles depois de sair: ${padSlots()}")
+            node.stop()
             System.exit(0)
         }
         if (args.getOrNull(4) == "clip") v.send(ViewerMsg.GetClipboard(copyFirst = false))

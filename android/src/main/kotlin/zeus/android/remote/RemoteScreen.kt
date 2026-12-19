@@ -19,12 +19,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -65,7 +67,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
@@ -83,6 +87,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -108,6 +114,8 @@ import zeus.android.zeus
 import zeus.core.Format
 import zeus.core.Peer
 import zeus.core.Platforms
+import zeus.core.remote.PadLayout
+import zeus.core.remote.PadState
 import zeus.core.remote.RemoteProtocol
 import zeus.core.remote.RemoteViewer
 import zeus.core.remote.ViewerMsg
@@ -199,10 +207,10 @@ internal class Viewport {
 }
 
 /** O que um dedo faz na imagem do PC. [key] é o valor salvo nas configurações. */
-internal enum class TouchMode(val key: String, val label: String, val hint: String) {
-    FOLLOW("follow", "Ponteiro no dedo", "O ponteiro vai para onde você toca e anda com o dedo. Para arrastar algo: toque e, logo em seguida, toque de novo e arraste."),
-    DIRECT("direct", "Arrastar ao tocar", "O ponteiro vai para onde você toca, e arrastar o dedo já arrasta o item (botão esquerdo apertado)."),
-    PAD("pad", "Touchpad", "O dedo empurra o ponteiro de onde ele está. Segure Esquerdo e arraste na tela para arrastar.");
+internal enum class TouchMode(val key: String, val label: String, val short: String, val hint: String) {
+    FOLLOW("follow", "Ponteiro no dedo", "Dedo", "O ponteiro vai para onde você toca e anda com o dedo. Para arrastar algo: toque e, logo em seguida, toque de novo e arraste."),
+    DIRECT("direct", "Arrastar ao tocar", "Arrastar", "O ponteiro vai para onde você toca, e arrastar o dedo já arrasta o item (botão esquerdo apertado)."),
+    PAD("pad", "Touchpad", "Touchpad", "O dedo empurra o ponteiro de onde ele está. Segure Esquerdo e arraste na tela para arrastar.");
 
     companion object { fun of(key: String) = entries.firstOrNull { it.key == key } ?: FOLLOW }
 }
@@ -218,6 +226,10 @@ internal class RemoteUiState {
     var toolbar by mutableStateOf(true)
     var keysBar by mutableStateOf(false)
     var panel by mutableStateOf(Panel.NONE)
+    /** Pedido pela pessoa; religa sozinho quando a conexão volta. */
+    var gamepadWanted by mutableStateOf(false)
+    /** O controle está na tela (fica durante uma reconexão, para a tela não girar à toa). */
+    var gamepadShown by mutableStateOf(false)
     var uploadDir = ""
     var pendingUpload by mutableStateOf<PendingUpload?>(null)
 }
@@ -504,6 +516,53 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
         }
     }
 
+    // Gamepad: o PC cria um controle de Xbox e só então a tela gira. Perder a conexão desconecta o
+    // controle no PC (nada fica apertado) e, ao voltar, ele é religado.
+    var padLive by remember { mutableStateOf(false) }
+    var padError by remember { mutableStateOf<String?>(null) }
+    var padState by remember { mutableStateOf(PadState.NEUTRAL) }
+    val padGate = remember { Mutex() }
+    LaunchedEffect(ui.gamepadWanted, connected) {
+        if (!ui.gamepadWanted) { ui.gamepadShown = false; return@LaunchedEffect }
+        if (!connected) return@LaunchedEffect
+        padGate.withLock {
+            session.pad.value = null
+            send(ViewerMsg.Gamepad(true))
+            try {
+                val answer = withTimeoutOrNull(8_000) { session.pad.first { it != null && (it.on || it.error != null) } }
+                if (answer == null || !answer.on) {
+                    ui.gamepadWanted = false
+                    padError = answer?.error ?: "O PC não respondeu. Atualize o Zeus do PC para a versão 2.5.0 ou mais nova."
+                    return@withLock
+                }
+                keyboard?.hide()
+                keysBar = false
+                panel = Panel.NONE
+                viewport.reset()
+                ui.gamepadShown = true
+                padLive = true
+                // Repete enquanto algo está apertado: se parar de chegar, o PC solta tudo sozinho.
+                while (true) { delay(300); if (padState != PadState.NEUTRAL) send(ViewerMsg.PadInput(padState)) }
+            } finally {
+                padLive = false
+                padState = PadState.NEUTRAL
+                send(ViewerMsg.Gamepad(false))
+            }
+        }
+    }
+    LaunchedEffect(ui.gamepadShown) {
+        activity.requestedOrientation =
+            if (ui.gamepadShown) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+    }
+    // Um Voltar sem querer (gesto na borda) não pode desligar o controle no meio do teste.
+    var padBackAt by remember { mutableLongStateOf(0L) }
+    BackHandler(enabled = ui.gamepadShown && state !is RemoteViewer.State.Failed) {
+        val now = SystemClock.uptimeMillis()
+        if (now - padBackAt < 2_500) ui.gamepadWanted = false
+        else { padBackAt = now; Toast.makeText(context, "Volte de novo para sair do gamepad", Toast.LENGTH_SHORT).show() }
+    }
+
     // Área de transferência do celular -> PC enquanto a tela está aberta.
     DisposableEffect(session) {
         val cm = context.getSystemService(ClipboardManager::class.java)
@@ -576,7 +635,10 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
         }
     }
 
-    fun togglePanel(p: Panel) { panel = if (panel == p) Panel.NONE else p }
+    fun togglePanel(p: Panel) {
+        panel = if (panel == p) Panel.NONE else p
+        if (panel == Panel.MOUSE) keysBar = false // os dois juntos espremem a imagem do PC
+    }
 
     /** [dir] = pasta do PC onde os arquivos vão cair ("" = pasta de recebidos do PC). */
     fun upload(dir: String) {
@@ -652,7 +714,7 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
             }
             if (connected && (keysBar || imeVisible)) {
                 KeysBar(
-                    mods = mods,
+                    mods = mods, compact = panel == Panel.MOUSE,
                     onMod = { tapMod(it) },
                     onKey = { sendKey(it) },
                     onShortcut = { shortcut(it) },
@@ -665,7 +727,26 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
             RemoteFilesPanel(session, onUpload = { upload(it) }, onClose = { panel = Panel.NONE })
         }
 
-        if (toolbar && panel != Panel.FILES) {
+        if (ui.gamepadShown) {
+            if (state !is RemoteViewer.State.Failed) {
+                val view = LocalView.current
+                val density = LocalDensity.current
+                val dir = LocalLayoutDirection.current
+                val edge = WindowInsets.displayCutout.union(WindowInsets(left = 8.dp, top = 4.dp, right = 8.dp, bottom = 4.dp))
+                val (el, et, er, eb) = listOf(edge.getLeft(density, dir), edge.getTop(density), edge.getRight(density, dir), edge.getBottom(density)).map { it.toFloat() }
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val layout = remember(constraints, density, el, et, er, eb) {
+                        PadLayout(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat(), density.density, el, et, er, eb)
+                    }
+                    GamepadOverlay(
+                        layout,
+                        onState = { padState = it; if (padLive) send(ViewerMsg.PadInput(it)) },
+                        onPress = { view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP) },
+                        onExit = { ui.gamepadWanted = false },
+                    )
+                }
+            }
+        } else if (toolbar && panel != Panel.FILES) {
             Hud(
                 session = session, touchMode = touchMode, quality = quality, volumeKeys = volumeKeys,
                 zoomed = viewport.zoom > 1.01f, panel = panel, keyboardOpen = imeVisible, micOn = micOn && connected,
@@ -673,6 +754,8 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
                 onBack = { goBack() },
                 onKeyboard = { if (imeVisible) keyboard?.hide() else { keyboard?.show(); keysBar = true } },
                 onMic = { if (connected) toggleMic() },
+                padStarting = ui.gamepadWanted,
+                onGamepad = { if (connected) ui.gamepadWanted = !ui.gamepadWanted },
                 onPanel = { togglePanel(it) },
                 onFit = { viewport.reset() },
                 onTouchMode = { changeTouch(it) },
@@ -692,6 +775,15 @@ internal fun RemoteScreen(activity: RemoteActivity, session: AndroidViewerSessio
                     .clickable { toolbar = true }.padding(horizontal = 14.dp, vertical = 6.dp),
             )
         }
+    }
+
+    padError?.let { msg ->
+        AlertDialog(
+            onDismissRequest = { padError = null },
+            title = { Text("Gamepad") },
+            text = { Text(msg) },
+            confirmButton = { TextButton(onClick = { padError = null }) { Text("OK") } },
+        )
     }
 
     if (showText) {
@@ -745,6 +837,8 @@ private fun Hud(
     onBack: () -> Unit,
     onKeyboard: () -> Unit,
     onMic: () -> Unit,
+    padStarting: Boolean,
+    onGamepad: () -> Unit,
     onPanel: (Panel) -> Unit,
     onFit: () -> Unit,
     onTouchMode: (TouchMode) -> Unit,
@@ -765,7 +859,18 @@ private fun Hud(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Em telas estreitas (ou com letra grande) os botões rolam para o lado; Mais fica sempre à vista.
-        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+        // A borda some aos poucos quando há mais botões, em vez de cortar uma letra no meio.
+        val scroll = rememberScrollState()
+        Row(
+            Modifier.weight(1f).drawWithContent {
+                drawContent()
+                val w = 26.dp.toPx()
+                val bar = Color(0xFF151B2E)
+                if (scroll.canScrollForward) drawRect(Brush.horizontalGradient(listOf(Color.Transparent, bar), size.width - w, size.width), Offset(size.width - w, 0f))
+                if (scroll.canScrollBackward) drawRect(Brush.horizontalGradient(listOf(bar, Color.Transparent), 0f, w), size = androidx.compose.ui.geometry.Size(w, size.height))
+            }.horizontalScroll(scroll),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
         HudButton("✕", "Sair", color = Bad, onClick = onExit)
         HudButton("←", "Voltar", onClick = onBack)
         HudButton("⌨", "Teclado", active = keyboardOpen, onClick = onKeyboard)
@@ -775,6 +880,7 @@ private fun Hud(
             onTouchMode(if (touchMode == TouchMode.PAD) TouchMode.FOLLOW else TouchMode.PAD)
         }
         HudButton("🖱", "Mouse", active = panel == Panel.MOUSE) { onPanel(Panel.MOUSE) }
+        HudButton("🎮", if (padStarting) "Ligando…" else "Gamepad", active = padStarting, onClick = onGamepad)
         HudButton("⚡", "Atalhos", active = panel == Panel.SHORTCUTS) { onPanel(Panel.SHORTCUTS) }
         HudButton("📋", "Texto", active = panel == Panel.TEXT) { onPanel(Panel.TEXT) }
         HudButton("📷", "Print", onClick = onScreenshot)
@@ -792,6 +898,7 @@ private fun Hud(
                     DropdownMenuItem(text = { Text("Toque: ${m.label}" + if (m == touchMode) " ✓" else "") }, onClick = { more = false; onTouchMode(m) })
                 }
                 DropdownMenuItem(text = { Text("Usar o microfone do celular no PC" + if (micOn) " ✓" else "") }, onClick = { more = false; onMic() })
+                DropdownMenuItem(text = { Text("Gamepad (controle de Xbox no PC)") }, onClick = { more = false; onGamepad() })
                 DropdownMenuItem(text = { Text("Digitar ou ditar um texto") }, onClick = { more = false; onText() })
                 DropdownMenuItem(text = { Text("Copiar e colar texto (PC ↔ celular)") }, onClick = { more = false; onPanel(Panel.TEXT) })
                 DropdownMenuItem(text = { Text("Print da tela do PC (salva no celular)") }, onClick = { more = false; onScreenshot() })
@@ -885,30 +992,45 @@ private fun MousePanel(
     onButton: (Int, Boolean) -> Unit,
     onWheel: (Int) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().background(Color(0xFF151B2E)).padding(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth().height(54.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            HoldButton("Esquerdo", Modifier.weight(1.4f).fillMaxHeight()) { onButton(RemoteProtocol.BTN_LEFT, it) }
-            Column(Modifier.weight(0.7f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                HoldButton("▲", Modifier.weight(1f).fillMaxWidth()) { if (it) onWheel(120) }
-                HoldButton("▼", Modifier.weight(1f).fillMaxWidth()) { if (it) onWheel(-120) }
-            }
-            HoldButton("Meio", Modifier.weight(0.8f).fillMaxHeight()) { onButton(RemoteProtocol.BTN_MIDDLE, it) }
-            HoldButton("Direito", Modifier.weight(1.4f).fillMaxHeight()) { onButton(RemoteProtocol.BTN_RIGHT, it) }
+    // Compacto para sobrar tela: duas linhas em pé, uma só com o celular deitado.
+    BoxWithConstraints(Modifier.fillMaxWidth().background(Color(0xFF151B2E)).padding(horizontal = 8.dp, vertical = 5.dp)) {
+        val wide = maxWidth >= 600.dp
+        val buttons: @Composable RowScope.() -> Unit = {
+            HoldButton("Esquerdo", Modifier.weight(1.5f).fillMaxHeight()) { onButton(RemoteProtocol.BTN_LEFT, it) }
+            HoldButton("▲", Modifier.weight(0.7f).fillMaxHeight()) { if (it) onWheel(120) }
+            HoldButton("Meio", Modifier.weight(0.9f).fillMaxHeight()) { onButton(RemoteProtocol.BTN_MIDDLE, it) }
+            HoldButton("▼", Modifier.weight(0.7f).fillMaxHeight()) { if (it) onWheel(-120) }
+            HoldButton("Direito", Modifier.weight(1.5f).fillMaxHeight()) { onButton(RemoteProtocol.BTN_RIGHT, it) }
         }
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
-        ) {
-            KeyChip("Próximo toque = direito", if (nextRight) ModState.LOCKED else null) { onNextRight() }
-            KeyChip("Toque: ${touchMode.label}") { onTouchMode(TouchMode.entries[(touchMode.ordinal + 1) % TouchMode.entries.size]) }
-            KeyChip("Clique duplo") {
+        val options: @Composable RowScope.() -> Unit = {
+            PanelOption("Clique duplo", false, Modifier.weight(1f)) {
                 repeat(2) { onButton(RemoteProtocol.BTN_LEFT, true); onButton(RemoteProtocol.BTN_LEFT, false) }
             }
+            PanelOption("Tocar = direito", nextRight, Modifier.weight(1.15f)) { onNextRight() }
+            PanelOption("Modo: ${touchMode.short}", false, Modifier.weight(1.15f)) { onTouchMode(TouchMode.entries[(touchMode.ordinal + 1) % TouchMode.entries.size]) }
         }
-        Text(
-            touchMode.hint + " Segurar o dedo na tela = botão direito.",
-            color = Muted, fontSize = 11.sp,
-        )
+        if (wide) {
+            Row(Modifier.fillMaxWidth().height(40.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { buttons(); options() }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(Modifier.fillMaxWidth().height(46.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), content = buttons)
+                Row(Modifier.fillMaxWidth().height(34.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), content = options)
+            }
+        }
+    }
+}
+
+/** Opção que divide a linha por igual e nunca sai da tela. */
+@Composable
+private fun PanelOption(label: String, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        modifier.fillMaxHeight().clip(shape).background(if (active) Gold else Color(0xFF1C2338))
+            .border(1.dp, if (active) Gold else Color(0xFF35406A), shape)
+            .clickable(onClick = onClick).padding(horizontal = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = if (active) Color.Black else Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -975,6 +1097,7 @@ private val keys: List<Pair<String, Int>> = listOf(
 @Composable
 private fun KeysBar(
     mods: Map<Mods, ModState>,
+    compact: Boolean,
     onMod: (Mods) -> Unit,
     onKey: (Int) -> Unit,
     onShortcut: (Shortcut) -> Unit,
@@ -996,11 +1119,12 @@ private fun KeysBar(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            if (compact) KeyChip("✕") { onClose() }
             Mods.entries.forEach { m -> KeyChip(m.label, mods[m]) { onMod(m) } }
             Spacer(Modifier.width(6.dp))
             keys.forEach { (label, vk) -> KeyChip(label) { onKey(vk) } }
         }
-        Row(
+        if (!compact) Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
