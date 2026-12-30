@@ -17,7 +17,7 @@ import java.util.UUID
 /** Preferências do app desktop, salvas em %APPDATA%\Zeus\settings.properties. */
 class DesktopSettings : NodeSettings {
     private val dir: Path = Paths.get(System.getenv("APPDATA") ?: System.getProperty("user.home"), "Zeus")
-    private val file: Path = dir.resolve("settings.properties")
+    val file: Path = dir.resolve("settings.properties")
     /** Estado das transferências pausadas, para continuar depois de fechar ou atualizar o Zeus. */
     val resumeDir: Path get() = dir.resolve("resume")
     private val props = Properties()
@@ -78,6 +78,11 @@ class DesktopSettings : NodeSettings {
         get() = RemoteCredentials.decode(props.getProperty("remoteCredentials"))
         set(v) = set("remoteCredentials", v?.encode().orEmpty())
 
+    /** Foi o Zeus que ligou o "Run unattended" do Tailscale: desligar o acesso antes do login desfaz. */
+    var tailscaleUnattended: Boolean
+        get() = props.getProperty("tailscaleUnattended") == "true"
+        set(v) = set("tailscaleUnattended", v.toString())
+
     /** Chave salva para entrar em outro PC sem digitar a senha de novo. */
     fun remoteKey(peerId: String): SavedRemoteKey? = SavedRemoteKey.decode(props.getProperty("remoteKey.$peerId"))
 
@@ -92,6 +97,7 @@ class DesktopSettings : NodeSettings {
     val remoteLog: List<String>
         get() = props.getProperty("remoteLog").orEmpty().split('\n').filter { it.isNotBlank() }
 
+    @Synchronized
     fun logRemote(line: String) = set("remoteLog", (listOf(line.replace('\n', ' ')) + remoteLog).take(40).joinToString("\n"))
 
     /** Quem está acessando este PC com a senha também pode mandar arquivos sem confirmação. */

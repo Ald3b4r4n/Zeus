@@ -44,12 +44,24 @@ interface RemoteFileActions {
  * em rede lenta os quadros intermediários são pulados em vez de acumular atraso, e a qualidade do JPEG
  * baixa enquanto a rede estiver congestionada. Com a tela parada, os blocos enviados em qualidade baixa
  * são reenviados nítidos.
+ *
+ * [login]: transmitindo pelo serviço do Windows, que alcança a tela de login, a de bloqueio e a do UAC.
+ * Ali só existem imagem, mouse, teclado e energia: o resto depende da conta de quem usa o PC.
+ *
+ * [handOver]: chamado no app quando o Windows esconde a tela dele. True = o serviço assume, e esta sessão
+ * fecha para quem está acessando reconectar já nele.
  */
-class ScreenHost(private val session: RemoteHostSession, private val files: RemoteFileActions? = null) : RemoteHostBackend {
+class ScreenHost(
+    private val session: RemoteHostSession,
+    private val files: RemoteFileActions? = null,
+    private val login: Boolean = false,
+    private val handOver: () -> Boolean = { false },
+) : RemoteHostBackend {
     companion object {
         const val TILE = 64
         const val SHARP_QUALITY = 92
         const val MIN_QUALITY = 25
+        private const val AFTER_LOGIN = "fica disponível depois de entrar no Windows, com o Zeus aberto no PC"
     }
 
     @Volatile private var config = ViewerMsg.Config(1920, 1080, 70, 30)
@@ -76,9 +88,10 @@ class ScreenHost(private val session: RemoteHostSession, private val files: Remo
     private val screen: RemoteScreen get() = screens.getOrElse(screenIndex) { screens.first() }
 
     init {
+        if (login) runCatching { Win.nudge() } // no login o Windows apaga a tela depressa
         thread(name = "zeus-remote-capture", isDaemon = true) { guarded { captureLoop() } }
         thread(name = "zeus-remote-cursor", isDaemon = true) { guarded { cursorLoop() } }
-        thread(name = "zeus-remote-clipboard", isDaemon = true) { guarded { clipboardLoop() } }
+        if (!login) thread(name = "zeus-remote-clipboard", isDaemon = true) { guarded { clipboardLoop() } }
     }
 
     private inline fun guarded(block: () -> Unit) {
@@ -95,6 +108,7 @@ class ScreenHost(private val session: RemoteHostSession, private val files: Remo
     // ------------------------------------------------------------------ mensagens do visualizador
 
     override fun onMessage(msg: ViewerMsg) {
+        if (login && onLoginMessage(msg)) return
         when (msg) {
             is ViewerMsg.Config -> {
                 config = msg.copy(
@@ -159,6 +173,28 @@ class ScreenHost(private val session: RemoteHostSession, private val files: Remo
         }
     }
 
+    /** O que muda no serviço do Windows ([login]). False = segue o caminho normal. */
+    private fun onLoginMessage(msg: ViewerMsg): Boolean {
+        when (msg) {
+            is ViewerMsg.PasteText -> { Win.text(msg.text); input() }
+            is ViewerMsg.GetClipboard -> session.send(HostMsg.Notice("Copiar do PC $AFTER_LOGIN"))
+            is ViewerMsg.ListDir -> session.send(HostMsg.DirList(msg.req, msg.path, if (msg.path.isEmpty()) null else "", emptyList(), "O gerenciador de arquivos $AFTER_LOGIN"))
+            is ViewerMsg.OpenPath, is ViewerMsg.Fetch -> session.send(HostMsg.Notice("O gerenciador de arquivos $AFTER_LOGIN"))
+            // Continuam ligados para quem acessa: voltam sozinhos quando o app do Zeus reassumir a tela.
+            is ViewerMsg.Mic -> {
+                session.send(HostMsg.MicState(msg.on, null))
+                if (msg.on) session.send(HostMsg.Notice("O microfone $AFTER_LOGIN"))
+            }
+            is ViewerMsg.Gamepad -> {
+                session.send(HostMsg.GamepadState(msg.on, null))
+                if (msg.on) session.send(HostMsg.Notice("O gamepad $AFTER_LOGIN"))
+            }
+            is ViewerMsg.Clipboard, is ViewerMsg.Audio, is ViewerMsg.PadInput, is ViewerMsg.UploadTo -> Unit
+            else -> return false
+        }
+        return true
+    }
+
     /** Fora da thread de leitura (abrir o dispositivo de som pode demorar); vale sempre o último pedido. */
     private fun applyMic() = synchronized(micLock) {
         if (!micWanted || !running) { MicBridge.stop(this); session.send(HostMsg.MicState(false, null)); return@synchronized }
@@ -182,11 +218,20 @@ class ScreenHost(private val session: RemoteHostSession, private val files: Remo
     /** Bloquear, reiniciar, desligar ou sair da conta, pedido por quem está acessando. */
     private fun systemAction(code: Int) {
         val note = "Pedido pelo acesso remoto do Zeus"
+        val shutdown = (System.getenv("SystemRoot") ?: "C:\\Windows") + "\\System32\\shutdown.exe"
         when (code) {
-            RemoteProtocol.ACTION_LOCK -> runCatching { com.sun.jna.platform.win32.User32.INSTANCE.LockWorkStation() }
-            RemoteProtocol.ACTION_RESTART -> runCatching { ProcessBuilder("shutdown", "/r", "/t", "5", "/c", note).start() }
-            RemoteProtocol.ACTION_SHUTDOWN -> runCatching { ProcessBuilder("shutdown", "/s", "/t", "5", "/c", note).start() }
-            RemoteProtocol.ACTION_SIGN_OUT -> runCatching { ProcessBuilder("shutdown", "/l").start() }
+            RemoteProtocol.ACTION_LOCK -> {
+                val ok = runCatching { com.sun.jna.platform.win32.User32.INSTANCE.LockWorkStation().booleanValue() }.getOrDefault(false)
+                if (!ok) session.send(HostMsg.Notice("O Windows não deixou bloquear agora"))
+            }
+            RemoteProtocol.ACTION_RESTART -> runCatching { ProcessBuilder(shutdown, "/r", "/t", "5", "/c", note).start() }
+            RemoteProtocol.ACTION_SHUTDOWN -> runCatching { ProcessBuilder(shutdown, "/s", "/t", "5", "/c", note).start() }
+            // O serviço roda como SYSTEM: o "/l" sairia da conta errada.
+            RemoteProtocol.ACTION_SIGN_OUT -> if (login) {
+                if (!Win.signOut()) session.send(HostMsg.Notice("Ninguém entrou no Windows ainda"))
+            } else {
+                runCatching { ProcessBuilder(shutdown, "/l").start() }
+            }
         }
     }
 
@@ -202,8 +247,10 @@ class ScreenHost(private val session: RemoteHostSession, private val files: Remo
         runCatching { heldButtons.forEach { Win.button(it, false) } }
         heldKeys.clear()
         heldButtons.clear()
-        background { synchronized(micLock) { MicBridge.stop(this) } }
-        background { synchronized(padLock) { GamepadBridge.stop(this, session.viewer.viewerId) } }
+        if (!login) {
+            background { synchronized(micLock) { MicBridge.stop(this) } }
+            background { synchronized(padLock) { GamepadBridge.stop(this, session.viewer.viewerId) } }
+        }
         wake()
     }
 
@@ -222,7 +269,7 @@ class ScreenHost(private val session: RemoteHostSession, private val files: Remo
         var blurry = BooleanArray(0) // blocos enviados com qualidade baixa
         var lastCapture = 0L
         var lastChange = System.currentTimeMillis()
-        var secure = false
+        var secure: Boolean? = null // null = quem acessa ainda não sabe (pode vir de outra sessão)
         var scaler: Scaler? = null
         // Qualidade ajustada à rede: cai quando a fila cresce, volta quando esvazia.
         var adaptive = config.quality
@@ -249,14 +296,15 @@ class ScreenHost(private val session: RemoteHostSession, private val files: Remo
                 lastCapture = System.currentTimeMillis()
 
                 if (!Win.inputDesktopAvailable()) {
-                    if (!secure) {
+                    if (handOver()) return session.close()
+                    if (secure != true) {
                         secure = true
-                        session.send(HostMsg.Status(RemoteProtocol.STATUS_SECURE_DESKTOP, "O PC está na tela de bloqueio ou numa janela de permissão do Windows (UAC). O Zeus não consegue ver nem controlar essa tela."))
+                        session.send(HostMsg.Status(RemoteProtocol.STATUS_SECURE_DESKTOP, "O PC está na tela de bloqueio ou numa janela de permissão do Windows (UAC). Para o Zeus alcançar essa tela, confira \"Acesso antes do login\" no Zeus do PC, em Acesso remoto."))
                     }
                     sleep(500)
                     continue
                 }
-                if (secure) {
+                if (secure != false) {
                     secure = false
                     forceFull = true
                     session.send(HostMsg.Status(RemoteProtocol.STATUS_OK, ""))

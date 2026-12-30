@@ -44,6 +44,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import zeus.core.remote.RemoteCredentials
 import zeus.desktop.Bad
@@ -52,6 +53,9 @@ import zeus.desktop.Gold
 import zeus.desktop.Muted
 import zeus.desktop.Ok
 import zeus.desktop.openUrl
+import zeus.desktop.service.AgentState
+import zeus.desktop.service.LoginService
+import zeus.desktop.service.LoginServiceSetup
 
 /** Faixa vermelha enquanto alguém acessa este PC, com botão para encerrar. */
 @Composable
@@ -68,7 +72,7 @@ fun RemoteSessionBanner(hub: RemoteHub) {
             sessions.joinToString(" e ") { it.name } + if (sessions.size == 1) " está acessando este PC" else " estão acessando este PC",
             modifier = Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.Medium,
         )
-        Button(onClick = { hub.server.disconnectAll() }) { Text("Encerrar acesso") }
+        Button(onClick = { hub.server.endAll() }) { Text("Encerrar acesso") }
     }
 }
 
@@ -158,6 +162,7 @@ fun RemoteHostDialog(hub: RemoteHub, settings: DesktopSettings, onClose: () -> U
                         }
                         Switch(checked = startup, onCheckedChange = { if (Startup.set(it)) startup = it })
                     }
+                    LoginAccess(hub, ready = enabled && hasPassword, onChange = { startup = Startup.isEnabled() })
                 }
 
                 HorizontalDivider()
@@ -234,13 +239,79 @@ fun RemoteHostDialog(hub: RemoteHub, settings: DesktopSettings, onClose: () -> U
                 }
                 HorizontalDivider()
                 Text(
-                    "Limites: o Zeus não vê nem controla a tela de bloqueio do Windows nem as janelas de permissão de administrador (UAC). Programas abertos como administrador também não recebem o mouse e o teclado.",
+                    "Limites: programas abertos como administrador não recebem o mouse e o teclado. A tela de bloqueio e as janelas de permissão (UAC) só aparecem com o \"Acesso antes do login\" ligado. PC suspenso ou desligado não responde.",
                     color = Muted, fontSize = 12.sp,
                 )
             }
         },
         confirmButton = { Button(onClick = onClose) { Text("Fechar") } },
     )
+}
+
+/** Liga e desliga o serviço que atende antes de alguém entrar no Windows, e mostra como ele está. */
+@Composable
+private fun LoginAccess(hub: RemoteHub, ready: Boolean, onChange: () -> Unit) {
+    var installed by remember { mutableStateOf(LoginService.installed()) }
+    var agent by remember { mutableStateOf(hub.link.state) }
+    var unattended by remember { mutableStateOf<Boolean?>(null) }
+    var request by remember { mutableStateOf<Boolean?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            installed = withContext(Dispatchers.IO) { LoginService.installed() }
+            agent = hub.link.state
+            delay(1_000)
+        }
+    }
+    LaunchedEffect(installed != null) { unattended = withContext(Dispatchers.IO) { Tailscale.unattended() } }
+    LaunchedEffect(request) {
+        val on = request ?: return@LaunchedEffect
+        error = withContext(Dispatchers.IO) { hub.setLoginAccess(on) }
+        installed = LoginService.installed()
+        onChange()
+        delay(3_000) // o serviço acabou de abrir: espera ele responder antes de mostrar a situação
+        agent = hub.link.state
+        request = null
+    }
+
+    val current = installed
+    val busy = request != null
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Acesso antes do login")
+            Text(
+                "Este PC aceita acesso assim que liga, e você digita a senha ou o PIN do Windows pelo Zeus. Vale também para a tela de bloqueio, para as janelas de administrador (UAC) e com o Zeus fechado.",
+                color = Muted, fontSize = 12.sp,
+            )
+        }
+        Switch(checked = if (busy) request == true else current != null, enabled = !busy && (ready || current != null), onCheckedChange = { request = it })
+    }
+    val problem = when {
+        current == null -> null
+        LoginServiceSetup.outdated(current) -> "O serviço é de outra versão do Zeus."
+        agent == AgentState.STALE -> "A senha de acesso mudou. Atualize para ela valer também antes do login."
+        agent == null -> "O serviço não está respondendo."
+        else -> null
+    }
+    when {
+        busy -> Text("Confirme a permissão de administrador na tela deste PC…", color = Gold, fontSize = 13.sp)
+        current == null -> Text(if (ready) "Para ligar, o Windows pede permissão de administrador na tela deste PC." else "Antes, permita o acesso a este PC.", color = Muted, fontSize = 12.sp)
+        problem != null -> Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(problem, color = Gold, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            OutlinedButton(enabled = ready, onClick = { request = true }) { Text("Atualizar") }
+        }
+        agent == AgentState.DISABLED -> Text("Parado: o acesso a este PC está desligado.", color = Muted, fontSize = 13.sp)
+        else -> Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.size(8.dp).clip(CircleShape).background(Ok))
+            Spacer(Modifier.width(8.dp))
+            Text("Pronto para atender antes do login.", fontSize = 13.sp)
+        }
+    }
+    if (current != null && unattended == false) {
+        Text("Para funcionar também fora de casa, ligue \"Run unattended\" nas preferências do Tailscale deste PC.", color = Gold, fontSize = 12.sp)
+    }
+    error?.let { Text(it, color = Bad, fontSize = 12.sp) }
 }
 
 /** Pede a senha antes da primeira conexão a um PC. */

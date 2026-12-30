@@ -8,6 +8,16 @@ data class ChangelogEntry(val version: String, val date: String, val notes: List
 
 val CHANGELOG = listOf(
     ChangelogEntry(
+        "2.6.0", "2026-12-30",
+        listOf(
+            "Acesso antes do login: com a nova opção ligada em Acesso remoto, o PC aceita acesso assim que liga, antes de alguém entrar no Windows. Você vê a tela de login pelo Zeus, digita a senha ou o PIN e entra.",
+            "Acesso remoto: a tela de bloqueio e as janelas de permissão de administrador (UAC) também aparecem e aceitam toque e teclado. O Zeus passa para elas e volta sozinho.",
+            "Acesso remoto: o PC continua acessível com o Zeus fechado e depois de sair da conta do Windows.",
+            "A opção vem desligada e pede permissão de administrador na tela do PC, uma vez. Com o Tailscale instalado, o Zeus o deixa ativo antes do login, para funcionar também fora de casa.",
+            "Acesso remoto: quem foi desconectado em \"Encerrar acesso\" no PC não volta mais sozinho.",
+        ),
+    ),
+    ChangelogEntry(
         "2.5.0", "2026-12-19",
         listOf(
             "Acesso remoto: novo 🎮 Gamepad. O celular deita sozinho e vira um controle de Xbox por cima da tela do PC, com todos os botões, gatilhos e analógicos. Os jogos do PC veem um controle de Xbox 360 de verdade.",

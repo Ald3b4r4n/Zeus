@@ -77,15 +77,15 @@ class Discovery(
 
     fun start() {
         if (running) return
-        running = true
         val s = DatagramSocket(null).apply {
             reuseAddress = true
             broadcast = true
             bind(InetSocketAddress(udpPort))
         }
         socket = s
+        running = true
         thread(name = "zeus-discovery-rx", isDaemon = true) { receiveLoop(s) }
-        thread(name = "zeus-discovery-tx", isDaemon = true) { announceLoop() }
+        thread(name = "zeus-discovery-tx", isDaemon = true) { announceLoop(s) }
     }
 
     fun stop() {
@@ -146,9 +146,9 @@ class Discovery(
         for (h in extraTargets) runCatching { send("PROBE", InetAddress.getByName(h)) }
     }
 
-    private fun announceLoop() {
+    private fun announceLoop(s: DatagramSocket) {
         var first = true
-        while (running) {
+        while (!s.isClosed) {
             broadcast(if (first) "PROBE" else "HELLO")
             first = false
             val now = System.currentTimeMillis()
@@ -159,12 +159,12 @@ class Discovery(
 
     private fun receiveLoop(s: DatagramSocket) {
         val buf = ByteArray(2048)
-        while (running) {
+        while (!s.isClosed) {
             val packet = DatagramPacket(buf, buf.size)
             try {
                 s.receive(packet)
             } catch (e: SocketException) {
-                if (!running) return else continue
+                if (s.isClosed) return else continue
             } catch (e: Exception) {
                 continue
             }

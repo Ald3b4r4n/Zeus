@@ -73,7 +73,7 @@ object RemoteProtocol {
 
     // Situação do PC.
     const val STATUS_OK = 0
-    /** Tela de bloqueio, UAC ou outra tela protegida do Windows: não dá para ver nem controlar. */
+    /** Tela de bloqueio, UAC ou outra tela protegida do Windows, sem o serviço "Acesso antes do login" para alcançá-la. */
     const val STATUS_SECURE_DESKTOP = 1
 
     fun transcript(

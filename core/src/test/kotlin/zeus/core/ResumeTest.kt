@@ -110,6 +110,27 @@ class ResumeTest {
         assertEquals(0, partials(), "sobrou .zeuspart")
     }
 
+    /** Com o Zeus fechado e só a tela de login no ar, o envio espera o app abrir em vez de falhar. */
+    @Test
+    fun envioParaATelaDeLoginEsperaOAppAbrir() {
+        val login = ZeusNode(
+            DeviceIdentity("rx", "Recebedor", "test"), LocalDirSinkProvider { root.resolve("unused") }, settings,
+            tcpPort = 0, enableDiscovery = false, remoteOnly = true,
+        ).also { it.start(); nodes += it }
+        val port = login.boundPort
+        val tx = senderNode()
+        val file = root.resolve("src/arquivo.bin")
+        writeRandom(file, 3L shl 20, 7)
+        tx.send(Peer("rx", "Recebedor", "test", "127.0.0.1", port), collectLocalSources(listOf(file.toFile())))
+        waitFor("envio pausado") { tx.only().status == TransferStatus.PAUSED }
+
+        login.stop()
+        login.dropConnections()
+        receiverNode(port)
+        waitFor("chegar depois de o app abrir") { tx.only().status == TransferStatus.DONE }
+        assertEquals(sha(file), sha(inbox.resolve("arquivo.bin")))
+    }
+
     @Test
     fun pausaNoRemetenteERetomaDeOndeParou() {
         val rx = receiverNode()

@@ -24,6 +24,7 @@ class RemoteTest {
     private val viewers = ArrayList<RemoteViewer>()
 
     private var enabled = true
+    private var refusal: String? = null
     private var creds: RemoteCredentials? = RemoteCredentials.create("senha-certa-123", iterations = 10_000)
 
     private val config = object : RemoteHostConfig {
@@ -31,6 +32,7 @@ class RemoteTest {
         override val credentials get() = creds
         override val hostId = "pc-1"
         override val hostName = "PC de teste"
+        override val refusal get() = this@RemoteTest.refusal
     }
 
     @Before
@@ -167,6 +169,25 @@ class RemoteTest {
         val before = c.messages.count { it is HostMsg.Info }
         server.disconnectAll()
         waitUntil("reconectar") { c.messages.count { it is HostMsg.Info } > before && v.state.value is RemoteViewer.State.Connected }
+    }
+
+    @Test
+    fun recusaComOMotivoDoPc() {
+        refusal = "A senha deste PC mudou"
+        val v = viewer(RemoteSecret.Password("senha-certa-123"))
+        waitUntil("recusar") { v.state.value is RemoteViewer.State.Failed }
+        assertEquals(RemoteViewer.State.Failed("A senha deste PC mudou", false), v.state.value)
+    }
+
+    @Test
+    fun acessoEncerradoNoPcNaoVoltaSozinho() {
+        val v = viewer(RemoteSecret.Password("senha-certa-123"))
+        waitUntil("conectar") { server.sessions.value.isNotEmpty() }
+        server.endAll()
+        assertTrue(server.ending)
+        waitUntil("ficar de fora") { v.state.value is RemoteViewer.State.Failed }
+        assertEquals("O acesso foi encerrado no PC", (v.state.value as RemoteViewer.State.Failed).reason)
+        assertTrue(server.sessions.value.isEmpty())
     }
 
     @Test

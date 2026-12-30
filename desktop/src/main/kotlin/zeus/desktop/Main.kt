@@ -24,10 +24,15 @@ import zeus.core.NodeEvent
 import zeus.core.Platforms
 import zeus.core.TransferStatus
 import zeus.core.ZeusNode
+import zeus.desktop.service.AgentLink
+import zeus.desktop.service.LoginService
+import zeus.desktop.service.LoginServiceSetup
 import javax.imageio.ImageIO
 import javax.swing.UIManager
 
 fun main(args: Array<String>) {
+    // Aberto como administrador pelo próprio Zeus só para instalar ou remover o serviço.
+    LoginServiceSetup.run(args)?.let { kotlin.system.exitProcess(it) }
     // --tray: aberto junto com o Windows, começa só na bandeja.
     val startHidden = "--tray" in args
     // Já existe um Zeus aberto? Só traz a janela dele para frente e sai.
@@ -43,7 +48,10 @@ fun main(args: Array<String>) {
         settings = settings,
         stateDir = settings.resumeDir,
     )
-    val startError = runCatching { node.start() }.exceptionOrNull()?.message
+    // Com o "Acesso antes do login", quem estava atendendo até agora era o serviço: ele solta as portas.
+    val link = AgentLink(installed = { LoginService.installed() != null }) { lines -> lines.forEach(settings::logRemote) }
+    val startError = startNode(node, link)?.message
+    link.keep()
     settings.manualPeers.forEach { node.addManualPeer(it) }
 
     // Procura versão nova no GitHub ao abrir e a cada 6 horas.
@@ -51,7 +59,17 @@ fun main(args: Array<String>) {
     updater.startPeriodicCheck()
 
     // Acesso remoto: atende quem acessa este PC e acompanha o Tailscale.
-    val hub = zeus.desktop.remote.RemoteHub(node, settings, sinks, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO))
+    val hub = zeus.desktop.remote.RemoteHub(node, settings, sinks, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO), link)
+
+    /** Fecha a rede; se houver o serviço, ele passa a atender. */
+    fun shutdown() {
+        hub.server.disconnectAll()
+        // Pausa o que estiver em andamento: continua de onde parou ao abrir o Zeus de novo.
+        node.pauseAll()
+        node.stop()
+        link.close()
+        node.dropConnections()
+    }
 
     val iconImage = Thread.currentThread().contextClassLoader.getResourceAsStream("zeus.png")?.use { ImageIO.read(it) }
     val icon = iconImage?.let { BitmapPainter(it.toComposeImageBitmap()) }
@@ -64,10 +82,7 @@ fun main(args: Array<String>) {
         val scope = rememberCoroutineScope()
 
         fun quit() {
-            // Pausa o que estiver em andamento: continua de onde parou ao abrir o Zeus de novo.
-            hub.server.disconnectAll()
-            node.pauseAll()
-            node.stop()
+            shutdown()
             exitApplication()
         }
 
@@ -80,7 +95,7 @@ fun main(args: Array<String>) {
                 menu = {
                     Item("Abrir Zeus", onClick = { visible = true })
                     Item("Abrir pasta de recebidos", onClick = { openFolder(settings.downloadDir.toString()) })
-                    Item("Encerrar acessos remotos", onClick = { hub.server.disconnectAll() })
+                    Item("Encerrar acessos remotos", onClick = { hub.server.endAll() })
                     Separator()
                     Item("Sair", onClick = { quit() })
                 },
@@ -95,7 +110,7 @@ fun main(args: Array<String>) {
 
         // Avisa na bandeja quando alguém entra ou sai deste PC.
         LaunchedEffect(Unit) {
-            hub.server.events.collect { e ->
+            hub.events.collect { e ->
                 when (e) {
                     is zeus.core.remote.RemoteAccessEvent.Connected -> trayState.sendNotification(Notification("${e.viewer.name} está acessando este PC", "Para encerrar, use \"Encerrar acesso\" no Zeus ou na bandeja."))
                     is zeus.core.remote.RemoteAccessEvent.Disconnected -> trayState.sendNotification(Notification("Acesso remoto encerrado", "${e.viewer.name} saiu."))
@@ -169,17 +184,25 @@ fun main(args: Array<String>) {
                 onOpenRemote = { remoteWindows.add(it) },
                 onUpdate = { release ->
                     updater.download(release) { msi ->
-                        // Pausa o que estiver em andamento (continua depois de abrir de novo),
-                        // entrega para o script e fecha: o instalador não troca arquivos em uso.
+                        // Entrega para o script e fecha: o instalador não troca arquivos em uso.
                         updater.launchInstaller(msi)
-                        hub.server.disconnectAll()
-                        node.pauseAll()
-                        node.stop()
+                        shutdown()
                         kotlin.system.exitProcess(0)
                     }
                 },
             )
         }
+    }
+}
+
+/** Abre as portas do Zeus. Com o serviço instalado, insiste enquanto ele as solta. Null = deu certo. */
+private fun startNode(node: ZeusNode, link: AgentLink): Throwable? {
+    val end = System.nanoTime() + 10_000_000_000
+    while (true) {
+        link.claim()
+        val error = runCatching { node.start() }.exceptionOrNull() ?: return null
+        if (LoginService.installed() == null || System.nanoTime() > end) return error
+        Thread.sleep(500)
     }
 }
 

@@ -47,6 +47,7 @@ Como TeamViewer e AnyDesk, mas **sem conta**, **sem limite de tempo** e de **qua
 - 📁 **Arquivos do PC no celular**: navegue pelas pastas, baixe, abra no PC ou envie direto para a pasta aberta.
 - 📋 **Copiar e colar** texto entre o PC e o celular, e 📷 **print** da tela do PC salvo na Galeria.
 - ⚡ **Energia**: bloquear, reiniciar, desligar ou sair da conta do PC.
+- 🔑 **Desde que o PC liga**: veja a tela de login do Windows, digite a senha ou o PIN pelo Zeus e entre. Vale também para a tela de bloqueio.
 - 📶 **Adapta-se à rede**: baixa a qualidade sozinho quando a conexão aperta, com opção de economia de dados.
 
 O que mudou em cada versão está no [CHANGELOG](CHANGELOG.md).
@@ -93,7 +94,8 @@ O Zeus mostra a tela do PC no celular (ou em outro PC) e deixa você usar mouse 
 **No PC que vai ser acessado**
 1. Clique em **Acesso remoto** (no topo da janela), crie uma **senha** (mínimo 8 caracteres) e deixe **Permitir acesso a este PC** ligado.
 2. Ligue **Iniciar o Zeus com o Windows**, para o PC estar sempre pronto (o Zeus abre minimizado na bandeja).
-3. Deixe o PC ligado e logado. Enquanto alguém acessa, aparece uma faixa vermelha com **Encerrar acesso**, e a bandeja avisa quem entrou.
+3. Para acessar também **antes de alguém entrar no Windows**, ligue **Acesso antes do login** (veja abaixo).
+4. Deixe o PC ligado. Enquanto alguém acessa, aparece uma faixa vermelha com **Encerrar acesso**, e a bandeja avisa quem entrou.
 
 **No celular (ou no outro PC)**
 1. Na lista de aparelhos, toque em **Acessar** ao lado do PC (no Windows, é o ícone de tela ao lado do nome).
@@ -131,6 +133,20 @@ O que você copia no PC vai para a área de transferência do celular, e vice-ve
 
 Ao trocar de app e voltar, o Zeus reconecta sozinho e mantém o zoom, o painel e a pasta abertos.
 
+**Entrar no Windows pelo Zeus: 🔑 Acesso antes do login**
+
+Com esta opção, o PC aceita acesso assim que liga, como no AnyDesk. No celular, toque em **Acessar**, toque na tela de login para o campo aparecer, abra o ⌨ **Teclado**, digite a senha ou o PIN do Windows e toque em **Enter**.
+
+1. **No PC**, em **Acesso remoto**, crie a senha, deixe **Permitir acesso a este PC** ligado e ligue **Acesso antes do login**.
+2. Confirme a permissão de administrador. Ela aparece só na tela do próprio PC. Quando estiver pronto, o Zeus mostra **Pronto para atender antes do login**.
+
+Vale também para a tela de bloqueio, para as janelas de permissão de administrador (**UAC**), depois de sair da conta e com o Zeus fechado. Quando uma dessas telas aparece, a imagem pisca por um instante enquanto o serviço assume.
+- Antes do login funcionam a imagem, o mouse e o teclado. Arquivos, texto copiado, microfone e gamepad voltam quando a conta estiver aberta.
+- Trocou a senha de acesso remoto? Toque em **Atualizar** na mesma opção: antes disso, o acesso antes do login fica recusado.
+- **Fora de casa**: se o Tailscale estiver instalado, o Zeus liga nele o modo *unattended*, para a VPN funcionar antes do login.
+- Não alcança o PC suspenso ou desligado, nem o PIN que o BitLocker pede antes de o Windows abrir.
+- A opção instala um serviço do Windows em `C:\Program Files\ZeusService`. **Desligue-a antes de desinstalar o Zeus**, para remover o serviço junto.
+
 **Falar pelo celular: 🎤 Microfone**
 
 A sua voz sai do celular e entra no PC como um microfone. O Zeus só transporta o som: quem transcreve ou grava é o programa aberto no PC.
@@ -166,7 +182,7 @@ Nos dados móveis a qualidade automática usa imagem um pouco menor (1600 px, at
 
 **Conexão direta**: se o app do Tailscale mostrar a conexão “relay” (passando pelo servidor deles), a imagem funciona, mas com mais atraso. Ligar o **UPnP** no roteador de casa costuma permitir a conexão direta com o celular no 4G/5G.
 
-**Limites**: o Zeus não vê nem controla a **tela de bloqueio** do Windows, as janelas de **UAC** (“Deseja permitir que este app faça alterações?”) nem programas abertos **como administrador**. Isso exige um serviço do sistema e fica para uma versão futura. Acessar o **celular** a partir do PC também. O que está planejado fica em [TODO.md](TODO.md).
+**Limites**: programas abertos **como administrador** aparecem na imagem, mas não recebem o mouse e o teclado. A **tela de bloqueio** e as janelas de **UAC** (“Deseja permitir que este app faça alterações?”) só aparecem com o **Acesso antes do login** ligado. Acessar o **celular** a partir do PC fica para uma versão futura. O que está planejado fica em [TODO.md](TODO.md).
 
 ## Velocidade: o que esperar e como tirar o máximo
 
@@ -233,11 +249,14 @@ O Zeus segura o Wi-Fi e a CPU acordados durante a transferência. Algumas versõ
 Especificação detalhada do protocolo: [`core/src/main/kotlin/zeus/core/Protocol.kt`](core/src/main/kotlin/zeus/core/Protocol.kt).
 
 - **Acesso remoto** (tipo de conexão 4 na mesma porta TCP 52525): autenticação por senha com **SRP-6a** (grupo de 2048 bits do RFC 3526, SHA-256, PBKDF2 na senha). A senha nunca trafega, o PC guarda só o verificador e quem está no meio do caminho não consegue testar senhas fora da conexão. As duas pontas se provam uma à outra e, a partir daí, tudo vai cifrado com **AES-256-GCM** (chaves derivadas por HKDF). Imagem: o PC captura a tela (GDI), compara em blocos de 64 px com o último quadro enviado e manda só os retângulos que mudaram, em JPEG; no máximo 2 quadros sem confirmação, então em rede lenta os quadros intermediários são pulados em vez de acumular atraso. Mouse e teclado entram pelo `SendInput` do Windows (texto como Unicode). Especificação: [`core/.../remote/RemoteProtocol.kt`](core/src/main/kotlin/zeus/core/remote/RemoteProtocol.kt).
+- **Acesso antes do login**: o serviço `ZeusService` (SYSTEM, sessão 0) mantém um agente na sessão que está na tela do PC, o único lugar de onde se alcançam as áreas de trabalho protegidas do Windows. App e agente dividem a porta 52525: com o app aberto, é ele quem atende e só repassa ao agente (por 127.0.0.1:52528) quem chega com uma tela protegida na frente. Código: [`desktop/.../service/`](desktop/src/main/kotlin/zeus/desktop/service/LoginService.kt).
 
 ### Segurança
 **Transferência de arquivos**: foi feita para a **sua rede doméstica**. Para máxima velocidade, os arquivos **não são criptografados**: qualquer pessoa na mesma rede com um sniffer conseguiria ver o conteúdo. Ninguém consegue **enviar** nada sem você aceitar (a não ser que você tenha marcado o aparelho como confiável). Evite usar em redes públicas (café, aeroporto). Pelo Tailscale, tudo já vai criptografado pela VPN.
 
 **Acesso remoto**: é **desligado por padrão** e exige a senha criada no PC. Tudo é cifrado (AES-256-GCM), inclusive na rede local. Depois de 5 senhas erradas seguidas o PC bloqueia novas tentativas por 5 minutos e avisa na bandeja. Os últimos acessos ficam registrados em **Acesso remoto**. Quem entra com a senha também pode mandar arquivos para o PC sem confirmação, só enquanto a sessão estiver aberta.
+
+**Acesso antes do login**: também vem desligado. O serviço roda de uma cópia em Arquivos de Programas, que só administradores alteram, e usa a mesma senha, a mesma criptografia e o mesmo bloqueio por tentativas. Quem tem a senha do Zeus vê a tela de login, mas ainda precisa da senha do Windows para entrar. Com ele ligado, quem tem a senha do Zeus também pode aceitar as janelas de administrador (UAC): use uma senha forte.
 
 ## Por que Kotlin
 
@@ -248,8 +267,8 @@ Uma linguagem só para os dois lados. O protocolo e o motor de transferência (`
 Requisitos: JDK 17+ e Android SDK (API 37). O Gradle Wrapper baixa o resto.
 
 ```bash
-# Testes do núcleo (envia 345 MB por loopback e confere SHA-256)
-./gradlew :core:test
+# Testes do núcleo (envia 345 MB por loopback e confere SHA-256) e do serviço do PC
+./gradlew :core:test :desktop:test
 
 # APK (debug)
 ./gradlew :android:assembleDebug
@@ -277,6 +296,7 @@ core/…/remote/  Acesso remoto: SRP, canal AES-GCM, mensagens, servidor e visua
 android/   App Android (Jetpack Compose, serviço em primeiro plano, MediaStore, tela de acesso remoto)
 desktop/   App Windows/Linux (Compose Multiplatform, bandeja, arrastar e soltar, firewall)
 desktop/…/remote/  Captura de tela, SendInput, microfone e controle virtuais (JNA), janela de acesso, Tailscale
+desktop/…/service/ Serviço do Windows do "Acesso antes do login"
 art/       Arte do ícone e script que gera ICO/PNG/ícone adaptativo
 ```
 

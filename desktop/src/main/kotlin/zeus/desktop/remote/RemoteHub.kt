@@ -5,8 +5,11 @@ import com.sun.jna.platform.win32.WinReg
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import zeus.core.LocalDirSinkProvider
@@ -24,9 +27,11 @@ import zeus.core.remote.RemoteHostConfig
 import zeus.core.remote.RemoteHostServer
 import zeus.desktop.DesktopSettings
 import zeus.desktop.Json
+import zeus.desktop.service.AgentLink
+import zeus.desktop.service.AgentState
+import zeus.desktop.service.LoginServiceSetup
+import zeus.desktop.service.accessLine
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.concurrent.TimeUnit
 
 data class TailscalePeer(val name: String, val ip: String, val os: String, val online: Boolean)
@@ -82,6 +87,21 @@ object Tailscale {
             )
         }.getOrElse { TailscaleStatus(installed = true) }
     }
+
+    /** O Tailscale fica conectado sem ninguém na conta do Windows ("Run unattended"). Null = não deu para saber. */
+    fun unattended(): Boolean? = runCatching {
+        @Suppress("UNCHECKED_CAST")
+        (Json.parse(command("debug", "prefs") ?: return null) as Map<String, Any?>)["ForceDaemon"] as? Boolean
+    }.getOrNull()
+
+    fun setUnattended(on: Boolean): Boolean = command("set", "--unattended=$on") != null
+
+    /** Saída do comando. Null = falhou. */
+    private fun command(vararg args: String): String? = runCatching {
+        val p = ProcessBuilder(exe() ?: return null, *args).redirectErrorStream(true).start()
+        val text = p.inputStream.bufferedReader(Charsets.UTF_8).readText()
+        text.takeIf { p.waitFor(10, TimeUnit.SECONDS) && p.exitValue() == 0 }
+    }.getOrNull()
 }
 
 /** "Iniciar com o Windows": valor em HKCU\...\Run que abre o Zeus minimizado na bandeja. */
@@ -114,7 +134,7 @@ object Startup {
  * Acesso remoto no app desktop: o servidor que atende quem acessa este PC, o registro de acessos
  * e o Tailscale (aparelhos fora da rede local aparecem na lista como se estivessem no Wi-Fi).
  */
-class RemoteHub(private val node: ZeusNode, private val settings: DesktopSettings, sinks: LocalDirSinkProvider, scope: CoroutineScope) {
+class RemoteHub(private val node: ZeusNode, private val settings: DesktopSettings, sinks: LocalDirSinkProvider, scope: CoroutineScope, val link: AgentLink) {
     /** Pasta escolhida no gerenciador de arquivos por quem está acessando (envios dele vão para lá). */
     private val uploadDirs = ConcurrentHashMap<String, Path>()
 
@@ -140,38 +160,79 @@ class RemoteHub(private val node: ZeusNode, private val settings: DesktopSetting
         override val credentials get() = settings.remoteCredentials
         override val hostId get() = settings.deviceId
         override val hostName get() = settings.deviceName
-    }) { ScreenHost(it, fileActions) }
+    }) { ScreenHost(it, fileActions, handOver = { handOver(it.viewer) }) }
+
+    /**
+     * Quem passou deste app para o serviço numa tela protegida do Windows. Para o usuário é o mesmo
+     * acesso: a saída só vale se o aparelho não voltar até [until].
+     */
+    private class Away(@Volatile var until: Long, @Volatile var left: RemoteAccessEvent.Disconnected? = null)
+    private val away = ConcurrentHashMap<String, Away>()
+
+    private val _events = MutableSharedFlow<RemoteAccessEvent>(extraBufferCapacity = 64)
+    /** Entradas e saídas de quem acessa, sem as passagens entre o app e o serviço. */
+    val events: SharedFlow<RemoteAccessEvent> = _events.asSharedFlow()
 
     private val _tailscale = MutableStateFlow<TailscaleStatus?>(null)
     val tailscale: StateFlow<TailscaleStatus?> = _tailscale.asStateFlow()
 
     init {
         scope.launch(Dispatchers.IO) { MicBridge.recover() }
-        node.remoteHandler = server::handle
-        settings.extraTrust = { server.isViewerActive(it) }
+        node.remoteHandler = { ch, address -> if (!(canRelay() && link.relay(ch, address))) server.handle(ch, address) }
+        settings.extraTrust = { server.isViewerActive(it) || away.containsKey(it) }
         // Envio de quem está acessando, com uma pasta escolhida no gerenciador de arquivos, vai para ela.
-        sinks.dirFor = { id -> uploadDirs[id]?.takeIf { server.isViewerActive(id) } }
+        sinks.dirFor = { id -> uploadDirs[id]?.takeIf { server.isViewerActive(id) || away.containsKey(id) } }
         scope.launch(Dispatchers.IO) {
-            val fmt = SimpleDateFormat("dd/MM HH:mm")
             server.events.collect { e ->
-                val time = fmt.format(Date(e.time))
-                val line = when (e) {
-                    is RemoteAccessEvent.Connected -> "$time · ${e.viewer.name} entrou (${e.viewer.address})"
-                    is RemoteAccessEvent.Disconnected -> {
-                        if (!server.isViewerActive(e.viewer.viewerId)) uploadDirs.remove(e.viewer.viewerId)
-                        "$time · ${e.viewer.name} saiu" + (e.reason?.let { " ($it)" } ?: "")
-                    }
-                    is RemoteAccessEvent.Refused -> "$time · Recusado: ${e.name} (${e.address}) · ${e.reason}"
+                when (e) {
+                    is RemoteAccessEvent.Connected -> if (away.remove(e.viewer.viewerId) != null) return@collect
+                    is RemoteAccessEvent.Disconnected -> away[e.viewer.viewerId]?.let { it.left = e; return@collect }
+                    is RemoteAccessEvent.Refused -> Unit
                 }
-                settings.logRemote(line)
+                publish(e)
             }
         }
+        scope.launch(Dispatchers.IO) { followSecureDesktop() }
         scope.launch(Dispatchers.IO) {
             while (true) {
                 val st = Tailscale.status()
                 _tailscale.value = st
                 node.setExtraProbeTargets(st.peers.filter { it.online }.map { it.ip })
                 delay(if (st.installed) 20_000 else 120_000)
+            }
+        }
+    }
+
+    /** O serviço está pronto e o Windows está com uma tela que este app não alcança. */
+    private fun canRelay(): Boolean = link.state == AgentState.READY && !server.ending && !Win.inputDesktopAvailable()
+
+    private fun handOver(viewer: RemoteViewerInfo): Boolean {
+        if (!canRelay()) return false
+        away[viewer.viewerId] = Away(System.currentTimeMillis() + AWAY_MS)
+        return true
+    }
+
+    private fun publish(e: RemoteAccessEvent) {
+        if (e is RemoteAccessEvent.Disconnected && !server.isViewerActive(e.viewer.viewerId)) uploadDirs.remove(e.viewer.viewerId)
+        settings.logRemote(accessLine(e))
+        _events.tryEmit(e)
+    }
+
+    /** Traz de volta quem está no serviço quando a tela do usuário reaparece e dá baixa em quem não voltou. */
+    private suspend fun followSecureDesktop() {
+        var visible = 0
+        while (true) {
+            delay(500)
+            val now = System.currentTimeMillis()
+            if (link.relaying) {
+                away.values.forEach { it.until = now + AWAY_MS }
+                visible = if (Win.inputDesktopAvailable()) visible + 1 else 0
+                if (visible >= 2) link.closeRelays() // duas vezes: ao desbloquear, a tela pisca entre uma e outra
+            } else {
+                visible = 0
+            }
+            away.entries.filter { it.value.until < now }.forEach { (id, a) ->
+                if (away.remove(id, a)) a.left?.let(::publish)
             }
         }
     }
@@ -183,5 +244,22 @@ class RemoteHub(private val node: ZeusNode, private val settings: DesktopSetting
     fun setPassword(password: String) {
         settings.remoteCredentials = RemoteCredentials.create(password)
         server.unlock()
+    }
+
+    /** Instala (ou atualiza) e remove o serviço do "Acesso antes do login". Demora. Null = deu certo. */
+    fun setLoginAccess(on: Boolean): String? {
+        LoginServiceSetup.request(on, settings.file)?.let { return it }
+        if (on) {
+            Startup.set(true) // depois do login, quem atende é o app
+            if (Tailscale.unattended() == false && Tailscale.setUnattended(true)) settings.tailscaleUnattended = true
+        } else if (settings.tailscaleUnattended && Tailscale.setUnattended(false)) {
+            settings.tailscaleUnattended = false
+        }
+        return null
+    }
+
+    private companion object {
+        /** Tempo para o aparelho reconectar do outro lado. */
+        const val AWAY_MS = 15_000L
     }
 }

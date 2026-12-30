@@ -25,6 +25,15 @@ dependencies {
     implementation(compose.materialIconsExtended)
     implementation(libs.kotlinx.coroutines.swing)
     implementation(libs.jna.platform)
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlin.test.junit)
+}
+
+tasks.test {
+    testLogging {
+        events("passed", "failed", "skipped")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
 }
 
 // Gera a classe com a versão do app a partir do Gradle.

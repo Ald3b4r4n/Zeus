@@ -461,8 +461,8 @@ private fun Toolbar(
             TextButton(onClick = { powerOpen = true }) { Text("Energia") }
             DropdownMenu(powerOpen, onDismissRequest = { powerOpen = false }) {
                 listOf(
-                    Triple("Bloquear o PC", RemoteProtocol.ACTION_LOCK, "A tela de bloqueio não pode ser controlada pelo Zeus: alguém vai precisar desbloquear no próprio PC."),
-                    Triple("Reiniciar", RemoteProtocol.ACTION_RESTART, "O PC reinicia em 5 segundos. O acesso volta só depois que a conta do Windows for aberta."),
+                    Triple("Bloquear o PC", RemoteProtocol.ACTION_LOCK, "Para voltar, você digita a senha ou o PIN do Windows pelo Zeus, com o \"Acesso antes do login\" ligado naquele PC. Sem ele, alguém precisa desbloquear no próprio PC."),
+                    Triple("Reiniciar", RemoteProtocol.ACTION_RESTART, "O PC reinicia em 5 segundos. Com o \"Acesso antes do login\" ligado naquele PC, o acesso volta já na tela de login. Sem ele, só depois que alguém entrar na conta do Windows."),
                     Triple("Desligar", RemoteProtocol.ACTION_SHUTDOWN, "O PC desliga em 5 segundos e não dá para ligar de novo pelo Zeus."),
                     Triple("Sair da conta", RemoteProtocol.ACTION_SIGN_OUT, "Os programas abertos no PC serão fechados (o que não foi salvo se perde)."),
                 ).forEach { (label, code, warning) ->

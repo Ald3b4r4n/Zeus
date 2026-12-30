@@ -26,6 +26,8 @@ interface RemoteHostConfig {
     val credentials: RemoteCredentials?
     val hostId: String
     val hostName: String
+    /** Motivo para recusar todo mundo agora, mostrado a quem tenta entrar. Null = atende. */
+    val refusal: String? get() = null
 }
 
 data class RemoteViewerInfo(
@@ -94,14 +96,35 @@ class RemoteHostServer(
     private val timer = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "zeus-remote-timer").apply { isDaemon = true } }
     private var failures = 0
     private var lockedUntil = 0L
+    /** Quem foi encerrado aqui no PC e até quando fica de fora (o aparelho tenta voltar sozinho). */
+    private val ended = ConcurrentHashMap<String, Long>()
 
     val maxSessions = 4
 
     fun isViewerActive(viewerId: String): Boolean = _sessions.value.any { it.viewerId == viewerId }
 
-    fun disconnect(sessionId: Long) { live[sessionId]?.close() }
+    /** Encerra um acesso a pedido de quem está no PC: o aparelho não volta sozinho. */
+    fun disconnect(sessionId: Long) { live[sessionId]?.let(::end) }
 
+    /** Encerra todos os acessos a pedido de quem está no PC. */
+    fun endAll() { live.values.forEach(::end) }
+
+    /** Fecha as conexões; quem estava acessando reconecta quando o PC voltar a atender. */
     fun disconnectAll() { live.values.forEach { it.close() } }
+
+    /** Alguém acabou de ser encerrado e ainda está de fora. */
+    val ending: Boolean get() = ended.values.any { it > System.currentTimeMillis() }
+
+    private fun end(session: RemoteHostSession) {
+        ended[session.viewer.viewerId] = System.currentTimeMillis() + ENDED_MS
+        session.close()
+    }
+
+    private fun wasEnded(viewerId: String): Boolean {
+        val now = System.currentTimeMillis()
+        ended.values.removeIf { it <= now }
+        return ended.containsKey(viewerId)
+    }
 
     @Synchronized fun unlock() { failures = 0; lockedUntil = 0 }
 
@@ -131,8 +154,11 @@ class RemoteHostServer(
             }
 
             val creds = config.credentials
+            val refusal = config.refusal
             when {
                 !config.enabled -> return refuse(RemoteProtocol.HELLO_DISABLED, "O acesso remoto está desligado neste PC")
+                refusal != null -> return refuse(RemoteProtocol.HELLO_DISABLED, refusal)
+                wasEnded(viewerId) -> return refuse(RemoteProtocol.HELLO_DISABLED, "O acesso foi encerrado no PC")
                 creds == null -> return refuse(RemoteProtocol.HELLO_NO_PASSWORD, "Este PC ainda não tem senha de acesso remoto")
                 lockSecondsLeft() > 0 -> return refuse(RemoteProtocol.HELLO_LOCKED, "Bloqueado por tentativas erradas")
                 live.size >= maxSessions -> return refuse(RemoteProtocol.HELLO_BUSY, "Muitas sessões abertas neste PC")
@@ -221,4 +247,9 @@ class RemoteHostServer(
     }
 
     @Synchronized private fun lockSecondsLeft(): Long = ((lockedUntil - System.currentTimeMillis()) / 1000).coerceAtLeast(0)
+
+    private companion object {
+        /** Maior que a espera do visualizador entre duas tentativas de reconexão. */
+        const val ENDED_MS = 15_000L
+    }
 }

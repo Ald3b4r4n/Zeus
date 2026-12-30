@@ -59,6 +59,8 @@ private class FallbackToV1Exception : IOException("Protocolo v1")
  * Retomada (protocolo v2): toda transferência tem uma chave. O destinatário guarda quais pedaços
  * de [Protocol.CHUNK_SIZE] já gravou e mantém os arquivos parciais; ao retomar, o remetente manda
  * só o que falta. Com [stateDir], isso sobrevive a fechar ou atualizar o app.
+ *
+ * Com [remoteOnly], atende só o acesso remoto (tela de login do Windows, com o app fechado).
  */
 class ZeusNode(
     identity: DeviceIdentity,
@@ -69,6 +71,7 @@ class ZeusNode(
     enableDiscovery: Boolean = true,
     stateDir: Path? = null,
     private val sourceResolver: SourceResolver = LocalSourceResolver,
+    private val remoteOnly: Boolean = false,
 ) {
     @Volatile var identity: DeviceIdentity = identity
 
@@ -101,6 +104,7 @@ class ZeusNode(
     private val outgoing = ConcurrentHashMap<Long, OutgoingJob>()
     private val incoming = ConcurrentHashMap<String, ReceiveJob>()
     private val incomingById = ConcurrentHashMap<Long, ReceiveJob>()
+    private val connections = ConcurrentHashMap.newKeySet<SocketChannel>()
     private val random = SecureRandom()
     private val ioPool = Executors.newCachedThreadPool { r -> Thread(r, "zeus-io").apply { isDaemon = true } }
     private val scheduler = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "zeus-timer").apply { isDaemon = true } }
@@ -156,6 +160,17 @@ class ZeusNode(
         retrier = null
         active.values.forEach { if (it.resumable) it.pause(PauseKind.AUTO) else it.cancel() }
         pendingOffers.values.forEach { it.complete(false) }
+    }
+
+    /**
+     * Derruba as conexões recebidas que continuam abertas depois de [stop]. No Windows, outro
+     * programa só consegue abrir a mesma porta quando não resta nenhuma.
+     */
+    fun dropConnections() {
+        connections.forEach { ch ->
+            runCatching { ch.setOption(StandardSocketOptions.SO_LINGER, 0) } // sem espera no fechamento
+            runCatching { ch.close() }
+        }
     }
 
     fun refreshDiscovery() = discovery?.refresh()
@@ -591,6 +606,7 @@ class ZeusNode(
         while (ssc.isOpen) {
             val ch = try { ssc.accept() } catch (e: IOException) { if (!ssc.isOpen) return else continue }
             Protocol.tuneSocket(ch)
+            connections += ch
             ioPool.execute { handleConnection(ch) }
         }
     }
@@ -607,7 +623,15 @@ class ZeusNode(
             if (head.int != Protocol.MAGIC) throw IOException("Conexão desconhecida")
             val version = head.get()
             if (version < Protocol.VERSION_1 || version > Protocol.VERSION) throw IOException("Versão de protocolo incompatível ($version)")
-            when (head.get()) {
+            val type = head.get()
+            if (remoteOnly && type != Protocol.TYPE_REMOTE) {
+                identified.set(true)
+                // Recusa na hora seria lida como "Zeus antigo" pelo remetente; depois de um tempo, ele
+                // pausa o envio e tenta de novo sozinho até o app abrir.
+                if (type == Protocol.TYPE_OFFER) Thread.sleep(REMOTE_ONLY_OFFER_DELAY_MS)
+                throw IOException("Só o acesso remoto está disponível")
+            }
+            when (type) {
                 Protocol.TYPE_OFFER -> handleOffer(ch, host, identified, version)
                 Protocol.TYPE_DATA -> {
                     val sid = ByteBuffer.allocate(8)
@@ -632,6 +656,7 @@ class ZeusNode(
             runCatching { ch.close() }
         } finally {
             watchdog.cancel(false)
+            connections -= ch
         }
     }
 
@@ -1316,5 +1341,7 @@ class ZeusNode(
 
     private companion object {
         const val STALL_MS = 30_000L
+        /** Acima dos 3 s em que o remetente ainda acha que falou com um Zeus sem retomada. */
+        const val REMOTE_ONLY_OFFER_DELAY_MS = 4_000L
     }
 }

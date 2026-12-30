@@ -326,9 +326,9 @@ private class PowerAction(val label: String, val title: String, val code: Int, v
 
 private val powerActions = listOf(
     PowerAction("🔒 Bloquear o PC", "Bloquear o PC", RemoteProtocol.ACTION_LOCK,
-        "A tela de bloqueio do Windows não pode ser controlada pelo Zeus: para voltar a usar o PC, alguém precisa desbloquear nele."),
+        "Para voltar, você digita a senha ou o PIN do Windows pelo Zeus, com o \"Acesso antes do login\" ligado no Zeus do PC. Sem ele, alguém precisa desbloquear no próprio PC."),
     PowerAction("↻ Reiniciar", "Reiniciar o PC", RemoteProtocol.ACTION_RESTART,
-        "O PC reinicia em 5 segundos. O acesso só volta depois que a conta do Windows for aberta (com \"Iniciar com o Windows\" ligado no Zeus e login automático, volta sozinho)."),
+        "O PC reinicia em 5 segundos. Com o \"Acesso antes do login\" ligado no Zeus do PC, o acesso volta já na tela de login. Sem ele, só depois que alguém entrar na conta do Windows."),
     PowerAction("⏻ Desligar", "Desligar o PC", RemoteProtocol.ACTION_SHUTDOWN,
         "O PC desliga em 5 segundos. Não dá para ligar de novo pelo Zeus."),
     PowerAction("Sair da conta", "Sair da conta do Windows", RemoteProtocol.ACTION_SIGN_OUT,

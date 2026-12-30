@@ -6,7 +6,9 @@ O que ficou para depois. Itens marcados com [x] já saíram numa versão.
 
 - [ ] **Som do PC no celular**: capturar o áudio do Windows (WASAPI loopback, código nativo), comprimir (Opus) e tocar no celular, com botão para ligar/desligar.
 - [ ] **Tela do PC apagada durante o acesso** (privacidade): janela preta por cima em todos os monitores, excluída da captura (`WDA_EXCLUDEFROMCAPTURE`), e mouse/teclado locais bloqueados opcionalmente.
-- [ ] **Tela de bloqueio e UAC**: modo serviço do Windows (rodando como SYSTEM, troca de área de trabalho para `Winlogon`/`Secure Desktop`), instalado à parte pelo usuário. Permitiria também Ctrl+Alt+Del.
+- [x] **Tela de login, de bloqueio e UAC**: serviço do Windows ligado em "Acesso antes do login" (2.6.0).
+- [ ] **Ctrl+Alt+Del** pelo acesso remoto: `SendSAS` a partir do serviço, que exige liberar a política `SoftwareSASGeneration`. Só faz falta em PC que pede Ctrl+Alt+Del para entrar.
+- [ ] **Programas abertos como administrador**: repassar mouse e teclado pelo serviço também na área de trabalho comum.
 - [ ] **Controlar o celular pelo PC**: MediaProjection para a imagem e um serviço de acessibilidade para toques e gestos (exige o usuário ligar a acessibilidade no Android).
 - [ ] **Chat** entre quem acessa e quem está no PC.
 - [ ] **Abas / várias sessões** na janela do PC (acessar mais de um PC ao mesmo tempo).
