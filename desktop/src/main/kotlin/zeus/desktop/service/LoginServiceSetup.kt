@@ -12,6 +12,7 @@ import com.sun.jna.platform.win32.WinError
 import com.sun.jna.platform.win32.WinNT
 import com.sun.jna.platform.win32.WinReg
 import com.sun.jna.platform.win32.Winsvc
+import zeus.desktop.PowerShell
 import zeus.desktop.remote.Startup
 import java.io.File
 import java.io.IOException
@@ -31,7 +32,6 @@ object LoginServiceSetup {
     const val INSTALL = "--service-install"
     const val UNINSTALL = "--service-uninstall"
     private const val RULE = "Zeus (login)"
-    private const val UAC_DENIED = 1223
     private const val NOT_ELEVATED = 2
 
     val files: ServiceFiles by lazy {
@@ -51,23 +51,15 @@ object LoginServiceSetup {
     fun request(install: Boolean, settings: Path): String? {
         val exe = Startup.exe() ?: return "Disponível só no Zeus instalado"
         val args = if (install) "$INSTALL \"$settings\"" else UNINSTALL
-        val script = "try { \$p = Start-Process -FilePath ${quote(exe)} -ArgumentList ${quote(args)} -Verb RunAs -Wait -PassThru -WindowStyle Hidden; exit \$p.ExitCode } catch { exit $UAC_DENIED }"
         val started = System.currentTimeMillis()
-        val code = runCatching {
-            val p = ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-Command", script).redirectErrorStream(true).start()
-            p.outputStream.close()
-            p.inputStream.readAllBytes()
-            if (p.waitFor(5, TimeUnit.MINUTES)) p.exitValue() else -1
-        }.getOrElse { return "Não foi possível pedir a permissão: ${it.message}" }
-        if (code == UAC_DENIED) return "O Windows não recebeu a permissão de administrador"
+        val code = runCatching { PowerShell.elevate(exe, args) }.getOrElse { return "Não foi possível pedir a permissão: ${it.message}" }
+        if (code == PowerShell.DENIED) return "O Windows não recebeu a permissão de administrador"
         if (code == 0 && (LoginService.installed() != null) == install) return null
         val detail = runCatching {
             files.setupLog.takeIf { Files.getLastModifiedTime(it).toMillis() >= started - 2_000 }?.let { Files.readString(it).trim() }
         }.getOrNull()
         return detail?.takeIf { it.isNotEmpty() && it != "OK" } ?: "O Windows não concluiu (código $code)"
     }
-
-    private fun quote(s: String) = "'${s.replace("'", "''")}'"
 
     // ------------------------------------------------------------------ como administrador
 

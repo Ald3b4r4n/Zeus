@@ -1,0 +1,4 @@
+LIBRARY ZeusShell
+EXPORTS
+    DllGetClassObject PRIVATE
+    DllCanUnloadNow PRIVATE

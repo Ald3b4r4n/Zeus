@@ -31,7 +31,7 @@ Pela rede local, os dois só precisam estar no **mesmo roteador**: o PC pode est
 - 🔁 **Nos dois sentidos**: PC → celular e celular → PC, com pastas e subpastas preservadas.
 - 🔎 **Encontra sozinho**: o PC aparece no celular (e vice-versa) automaticamente. Se a rede bloquear isso, dá para adicionar pelo IP.
 - ✅ **Você aprova**: todo envio pede confirmação do outro lado. Dá para marcar um aparelho como confiável.
-- 📤 **Integra com o Android**: “Compartilhar → Zeus” a partir da Galeria, do Gerenciador de arquivos etc.
+- 📤 **Integra com o Android e o Windows**: “Compartilhar → Zeus” na Galeria e em outros apps do celular; **“Enviar com Zeus”** no botão direito dos arquivos do PC.
 - ⏸️ **Pausa e retoma**: continua de onde parou, mesmo se o Wi-Fi cair, o app fechar ou o PC reiniciar.
 - 🧹 **Sem lixo**: se a transferência falhar ou for cancelada, os arquivos incompletos são apagados.
 - 🔄 **Atualiza pelo próprio app**, no PC e no Android, conferindo a integridade do arquivo baixado.
@@ -74,6 +74,7 @@ Baixe a versão mais recente em **[Releases](https://github.com/Ald3b4r4n/Zeus/r
 
 ### 3. Enviando
 - **PC → celular**: escolha o celular na lista da esquerda e **arraste arquivos ou pastas para a janela** (ou use **Arquivos ou pastas**, que aceita arquivos e pastas inteiras juntos, com Ctrl/Shift para vários; ou **Escolher pasta**). Aceite no celular. Os arquivos vão para **`Download/Zeus`**, ou para a pasta que você escolher (**Alterar** no pedido ou em Configurações → Pasta de recebidos).
+- **Direto do Explorador**: selecione arquivos ou pastas, clique com o botão direito → **Enviar com Zeus** e escolha o aparelho. No Windows 11, o item fica em **Mostrar mais opções** até você clicar em **Autorizar** na faixa amarela do Zeus (pede administrador uma vez).
 - **Celular → PC**: toque no PC na lista → **Galeria** (fotos e vídeos, pelo seletor de fotos do Android), **Arquivos** ou **Pasta**. Ou, em qualquer app, **Compartilhar → Zeus**. Aceite no PC. Os arquivos vão para **`Downloads\Zeus`** (dá para mudar em **Alterar**, no próprio pedido, ou nas configurações).
 
 ### 4. Pausar e continuar
@@ -279,6 +280,9 @@ Requisitos: JDK 17+ e Android SDK (API 37). O Gradle Wrapper baixa o resto.
 ./gradlew :desktop:run
 # Instaladores do Windows (MSI e EXE; o WiX é baixado automaticamente)
 ./gradlew :desktop:packageMsi :desktop:packageExe
+
+# Item "Enviar com Zeus" do Explorador. Já vem compilado; rode só se mudar algo em desktop/winshell (Visual Studio Build Tools + Windows SDK)
+pwsh desktop/winshell/build.ps1
 
 # Linha de comando, sem interface
 ./gradlew :core:cli --args="receive C:/Recebidos"

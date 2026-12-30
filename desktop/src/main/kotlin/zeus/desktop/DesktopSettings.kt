@@ -66,6 +66,20 @@ class DesktopSettings : NodeSettings {
         get() = props.getProperty("trayHintShown") == "true"
         set(v) = set("trayHintShown", v.toString())
 
+    /** "Enviar com Zeus" no botão direito do Explorador. Vem ligado. */
+    var explorerMenu: Boolean
+        get() = props.getProperty("explorerMenu") != "false"
+        set(v) = set("explorerMenu", v.toString())
+
+    /** Versão do menu registrada no Windows 11 (ver [ExplorerMenu]). */
+    var explorerPackage: String
+        get() = props.getProperty("explorerPackage").orEmpty()
+        set(v) = set("explorerPackage", v)
+
+    var explorerBannerDismissed: Boolean
+        get() = props.getProperty("explorerBannerDismissed") == "true"
+        set(v) = set("explorerBannerDismissed", v.toString())
+
     // ------------------------------------------------------------------ acesso remoto
 
     /** Outros aparelhos podem acessar este PC (com a senha). */

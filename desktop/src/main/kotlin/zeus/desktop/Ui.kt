@@ -66,6 +66,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -148,6 +149,9 @@ fun ZeusApp(
     updater: DesktopUpdater,
     onUpdate: (DesktopRelease) -> Unit,
     hub: RemoteHub,
+    explorerMenu: ExplorerMenu,
+    toSend: List<File>,
+    onSendClosed: () -> Unit,
     onOpenRemote: (ViewerRequest) -> Unit,
 ) {
     MaterialTheme(colorScheme = scheme) {
@@ -156,7 +160,7 @@ fun ZeusApp(
                 StartErrorScreen(startError)
                 return@Surface
             }
-            MainScreen(node, settings, window, scope, updater, onUpdate, hub, onOpenRemote)
+            MainScreen(node, settings, window, scope, updater, onUpdate, hub, explorerMenu, toSend, onSendClosed, onOpenRemote)
         }
     }
 }
@@ -181,6 +185,9 @@ private fun MainScreen(
     updater: DesktopUpdater,
     onUpdate: (DesktopRelease) -> Unit,
     hub: RemoteHub,
+    explorerMenu: ExplorerMenu,
+    toSend: List<File>,
+    onSendClosed: () -> Unit,
     onOpenRemote: (ViewerRequest) -> Unit,
 ) {
     var showAbout by remember { mutableStateOf(false) }
@@ -199,6 +206,8 @@ private fun MainScreen(
     var showSettings by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
     var firewallOk by remember { mutableStateOf(true) }
+    val menuPlace by explorerMenu.place.collectAsState()
+    var menuBusy by remember { mutableStateOf(false) }
     var lastDir by remember { mutableStateOf<File?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val addresses = remember(peers.size) { NetworkInfo.localAddresses() }
@@ -221,6 +230,15 @@ private fun MainScreen(
                 if (it.isEmpty()) snackbar.showSnackbar("Nenhum arquivo legível na seleção")
                 else node.send(target, it)
             }.onFailure { e -> snackbar.showSnackbar("Erro ao ler os arquivos: ${e.message}") }
+        }
+    }
+
+    fun setExplorerMenu(on: Boolean) {
+        menuBusy = true
+        scope.launch {
+            val error = withContext(Dispatchers.IO) { if (on) explorerMenu.turnOn() else explorerMenu.turnOff() }
+            menuBusy = false
+            snackbar.showSnackbar(error ?: if (on) "\"Enviar com Zeus\" está no botão direito do Windows" else "\"Enviar com Zeus\" saiu do botão direito do Windows")
         }
     }
 
@@ -256,8 +274,10 @@ private fun MainScreen(
             UpdateBanner(updater, onUpdate = onUpdate, onDetails = { showAbout = true })
             RemoteSessionBanner(hub)
             if (!firewallOk && Firewall.isWindows && !settings.firewallBannerDismissed) {
-                FirewallBanner(
-                    onFix = {
+                Banner(
+                    "O Firewall do Windows pode bloquear o celular de enviar para este PC. Libere o Zeus (pede permissão de administrador).",
+                    action = "Liberar",
+                    onAction = {
                         scope.launch {
                             val ok = withContext(Dispatchers.IO) { Firewall.install() }
                             firewallOk = ok
@@ -265,6 +285,14 @@ private fun MainScreen(
                         }
                     },
                     onDismiss = { settings.firewallBannerDismissed = true },
+                )
+            }
+            if (menuPlace == ExplorerMenu.Place.MORE_OPTIONS && !settings.explorerBannerDismissed) {
+                Banner(
+                    "\"Enviar com Zeus\" já está no botão direito dos arquivos, em \"Mostrar mais opções\". Autorize uma vez para ele aparecer direto no menu do Windows 11 (pede permissão de administrador).",
+                    action = "Autorizar", enabled = !menuBusy,
+                    onAction = { setExplorerMenu(true) },
+                    onDismiss = { settings.explorerBannerDismissed = true },
                 )
             }
             Row(Modifier.fillMaxSize().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -327,6 +355,10 @@ private fun MainScreen(
         )
     }
 
+    if (toSend.isNotEmpty()) {
+        SendDialog(toSend, peers, onSend = { peer, sources -> node.send(peer, sources); onSendClosed() }, onCancel = onSendClosed)
+    }
+
     if (showAbout) AboutDialog(updater, onUpdate = onUpdate, onClose = { showAbout = false })
 
     if (showRemote) RemoteHostDialog(hub, settings, onClose = { showRemote = false })
@@ -339,6 +371,9 @@ private fun MainScreen(
         SettingsDialog(
             settings = settings,
             window = window,
+            menuPlace = menuPlace,
+            menuBusy = menuBusy,
+            onExplorerMenu = ::setExplorerMenu,
             onClose = { showSettings = false },
             onRename = { name ->
                 settings.deviceName = name
@@ -434,19 +469,16 @@ internal fun appLogo(): BitmapPainter? = runCatching {
 private fun <T> key(k: T, content: @Composable () -> Unit) = androidx.compose.runtime.key(k) { content() }
 
 @Composable
-private fun FirewallBanner(onFix: () -> Unit, onDismiss: () -> Unit) {
+private fun Banner(text: String, action: String, enabled: Boolean = true, onAction: () -> Unit, onDismiss: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().background(Gold.copy(alpha = 0.12f)).padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Filled.Security, null, tint = Gold)
         Spacer(Modifier.width(12.dp))
-        Text(
-            "O Firewall do Windows pode bloquear o celular de enviar para este PC. Libere o Zeus (pede permissão de administrador).",
-            modifier = Modifier.weight(1f), fontSize = 13.sp,
-        )
+        Text(text, modifier = Modifier.weight(1f), fontSize = 13.sp)
         TextButton(onClick = onDismiss) { Text("Agora não", color = Muted) }
-        Button(onClick = onFix) { Text("Liberar") }
+        Button(onClick = onAction, enabled = enabled) { Text(action) }
     }
 }
 
@@ -507,7 +539,7 @@ private fun PeersPanel(
 }
 
 @Composable
-private fun PeerRow(p: Peer, isSelected: Boolean, onClick: () -> Unit, onRemove: (() -> Unit)?, onRemote: (() -> Unit)?) {
+internal fun PeerRow(p: Peer, isSelected: Boolean, onClick: () -> Unit, onRemove: (() -> Unit)? = null, onRemote: (() -> Unit)? = null) {
     val border by animateColorAsState(if (isSelected) Gold else Color.Transparent)
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(PanelHi)
@@ -696,7 +728,16 @@ private fun OfferDialog(
 }
 
 @Composable
-private fun SettingsDialog(settings: DesktopSettings, window: ComposeWindow, onClose: () -> Unit, onRename: (String) -> Unit, onFirewall: () -> Unit) {
+private fun SettingsDialog(
+    settings: DesktopSettings,
+    window: ComposeWindow,
+    menuPlace: ExplorerMenu.Place?,
+    menuBusy: Boolean,
+    onExplorerMenu: (Boolean) -> Unit,
+    onClose: () -> Unit,
+    onRename: (String) -> Unit,
+    onFirewall: () -> Unit,
+) {
     val version by settings.version.collectAsState()
     var name by remember { mutableStateOf(settings.deviceName) }
     var streams by remember { mutableStateOf(settings.streams.toFloat()) }
@@ -722,6 +763,21 @@ private fun SettingsDialog(settings: DesktopSettings, window: ComposeWindow, onC
                             Text(n, modifier = Modifier.weight(1f), fontSize = 13.sp)
                             IconButton(onClick = { settings.untrust(id) }) { Icon(Icons.Filled.Delete, "Remover", tint = Muted) }
                         }
+                    }
+                }
+                if (menuPlace != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("\"Enviar com Zeus\" no botão direito", fontWeight = FontWeight.Medium)
+                            Text(
+                                if (menuPlace == ExplorerMenu.Place.MORE_OPTIONS) "Está em \"Mostrar mais opções\"." else "No Explorador de Arquivos, para arquivos e pastas.",
+                                color = Muted, fontSize = 12.sp,
+                            )
+                        }
+                        if (menuPlace == ExplorerMenu.Place.MORE_OPTIONS) {
+                            TextButton(onClick = { onExplorerMenu(true) }, enabled = !menuBusy) { Text("Pôr no menu principal") }
+                        }
+                        Switch(checked = menuPlace != ExplorerMenu.Place.OFF, onCheckedChange = onExplorerMenu, enabled = !menuBusy)
                     }
                 }
                 if (Firewall.isWindows) {

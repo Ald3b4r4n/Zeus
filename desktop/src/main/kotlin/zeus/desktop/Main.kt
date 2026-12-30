@@ -35,9 +35,13 @@ fun main(args: Array<String>) {
     LoginServiceSetup.run(args)?.let { kotlin.system.exitProcess(it) }
     // --tray: aberto junto com o Windows, começa só na bandeja.
     val startHidden = "--tray" in args
-    // Já existe um Zeus aberto? Só traz a janela dele para frente e sai.
-    if (SingleInstance.notifyRunningInstance()) return
-    SingleInstance.listen()
+    // "Enviar com Zeus" no Explorador: os arquivos escolhidos.
+    val selection = SendList.take(args)
+    // Já existe um Zeus aberto? Só traz a janela dele para frente, com os arquivos, e sai.
+    val instance = SingleInstance()
+    if (instance.notifyRunningInstance(selection)) return
+    instance.listen()
+    if (selection.isNotEmpty()) instance.request(selection)
     runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
 
     val settings = DesktopSettings()
@@ -53,6 +57,9 @@ fun main(args: Array<String>) {
     val startError = startNode(node, link)?.message
     link.keep()
     settings.manualPeers.forEach { node.addManualPeer(it) }
+
+    val explorerMenu = ExplorerMenu(settings)
+    kotlin.concurrent.thread(name = "zeus-explorer-menu", isDaemon = true) { explorerMenu.sync() }
 
     // Procura versão nova no GitHub ao abrir e a cada 6 horas.
     val updater = DesktopUpdater(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO))
@@ -76,6 +83,7 @@ fun main(args: Array<String>) {
 
     application {
         var visible by remember { mutableStateOf(!startHidden) }
+        var toSend by remember { mutableStateOf(emptyList<java.io.File>()) }
         val remoteWindows = remember { androidx.compose.runtime.mutableStateListOf<zeus.desktop.remote.ViewerRequest>() }
         val trayState = rememberTrayState()
         val windowState = rememberWindowState(size = DpSize(1040.dp, 720.dp))
@@ -125,6 +133,7 @@ fun main(args: Array<String>) {
                     quit()
                 } else {
                     visible = false
+                    toSend = emptyList()
                     if (!settings.trayHintShown) {
                         settings.trayHintShown = true
                         trayState.sendNotification(Notification("Zeus continua aberto", "O Zeus segue recebendo arquivos na bandeja. Para fechar de vez, use \"Sair\" no ícone da bandeja."))
@@ -139,7 +148,8 @@ fun main(args: Array<String>) {
             window.minimumSize = java.awt.Dimension(820, 560)
 
             LaunchedEffect(Unit) {
-                SingleInstance.showRequests.collect {
+                instance.requests.collect { files ->
+                    if (files.isNotEmpty()) toSend = files
                     visible = true
                     kotlinx.coroutines.delay(150) // espera a janela ficar visível
                     if (window.extendedState and java.awt.Frame.ICONIFIED != 0) window.extendedState = java.awt.Frame.NORMAL
@@ -181,6 +191,9 @@ fun main(args: Array<String>) {
                 node = node, settings = settings, window = window, startError = startError, scope = scope,
                 updater = updater,
                 hub = hub,
+                explorerMenu = explorerMenu,
+                toSend = toSend,
+                onSendClosed = { toSend = emptyList() },
                 onOpenRemote = { remoteWindows.add(it) },
                 onUpdate = { release ->
                     updater.download(release) { msi ->

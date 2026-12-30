@@ -8,6 +8,15 @@ data class ChangelogEntry(val version: String, val date: String, val notes: List
 
 val CHANGELOG = listOf(
     ChangelogEntry(
+        "2.7.0", "2026-12-30",
+        listOf(
+            "PC: novo \"Enviar com Zeus\" no botão direito do Explorador de Arquivos. Selecione arquivos e pastas, clique e escolha o aparelho. Funciona com o Zeus aberto ou fechado.",
+            "PC: no Windows 11, autorize uma vez na faixa amarela do Zeus (pede administrador) para o item aparecer direto no menu. Sem isso, ele fica em \"Mostrar mais opções\". No Windows 10 já aparece no menu.",
+            "PC: o item pode ser desligado em Configurações.",
+            "PC: corrigido o \"Acesso antes do login\", que não ligava pelo app quando o nome da conta do Windows tem espaço.",
+        ),
+    ),
+    ChangelogEntry(
         "2.6.0", "2026-12-30",
         listOf(
             "Acesso antes do login: com a nova opção ligada em Acesso remoto, o PC aceita acesso assim que liga, antes de alguém entrar no Windows. Você vê a tela de login pelo Zeus, digita a senha ou o PIN e entra.",
